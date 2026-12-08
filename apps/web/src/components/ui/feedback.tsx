@@ -18,11 +18,22 @@ export function Empty({ children }: { children: React.ReactNode }) {
   return <div className="p-8 text-center text-sm text-muted-foreground">{children}</div>;
 }
 
-export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: React.ReactNode }) {
+export function PageHeader({ title, description, actions, hero }: { title: string; description?: string; actions?: React.ReactNode; hero?: boolean }) {
+  if (hero) {
+    return (
+      <div className="hero-banner mb-6 flex flex-col gap-3 overflow-hidden rounded-2xl px-6 py-7 text-white shadow-lg shadow-indigo-500/20 sm:flex-row sm:items-end sm:justify-between md:px-8">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{title}</h1>
+          {description && <p className="mt-1 text-sm text-indigo-100">{description}</p>}
+        </div>
+        {actions && <div className="flex gap-2">{actions}</div>}
+      </div>
+    );
+  }
   return (
     <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-indigo-950">{title}</h1>
         {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
       </div>
       {actions && <div className="flex gap-2">{actions}</div>}

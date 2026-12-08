@@ -2,8 +2,8 @@
 
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
-const SERIES = '#3b5bdb'; // same validated hue as the enrollment chart
-const GRID = '#e7e9ee';
+const SERIES = '#4f46e5'; // same validated hue as the enrollment chart
+const GRID = '#e6e7f4';
 const TICK = { fontSize: 12, fill: '#6b7280' };
 
 function Tip({ label, value, suffix = '%' }: { label: string; value: number | null; suffix?: string }) {
@@ -25,7 +25,7 @@ export function PercentBars({ data, label, reference }: { data: { name: string; 
           <XAxis dataKey="name" tickLine={false} axisLine={false} tick={TICK} interval={0} tickFormatter={(v: string) => (v.length > 10 ? `${v.slice(0, 9)}…` : v)} />
           <YAxis domain={[0, 100]} tickLine={false} axisLine={false} tick={TICK} />
           {reference !== undefined && <ReferenceLine y={reference} stroke="#9ca3af" strokeDasharray="4 4" />}
-          <Tooltip cursor={{ fill: 'rgba(59,91,219,0.08)' }} content={({ active, payload }) => (active && payload?.length ? <Tip label={payload[0].payload.name} value={payload[0].payload.value} /> : null)} />
+          <Tooltip cursor={{ fill: 'rgba(79,70,229,0.08)' }} content={({ active, payload }) => (active && payload?.length ? <Tip label={payload[0].payload.name} value={payload[0].payload.value} /> : null)} />
           <Bar dataKey="value" fill={SERIES} radius={[4, 4, 0, 0]} maxBarSize={32} />
         </BarChart>
       </ResponsiveContainer>

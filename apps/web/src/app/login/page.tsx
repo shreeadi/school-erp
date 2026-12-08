@@ -31,10 +31,10 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <Card className="w-full max-w-sm">
+    <main className="hero-banner flex min-h-screen items-center justify-center p-4">
+      <Card className="w-full max-w-sm shadow-2xl">
         <CardHeader className="items-center text-center">
-          <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary"><GraduationCap className="h-6 w-6" /></div>
+          <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-white shadow-md"><GraduationCap className="h-6 w-6" /></div>
           <CardTitle className="text-xl">Sign in to your school</CardTitle>
           <CardDescription>Students, parents, teachers and staff</CardDescription>
         </CardHeader>

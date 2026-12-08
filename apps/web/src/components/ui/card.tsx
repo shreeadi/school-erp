@@ -2,7 +2,7 @@ import type { HTMLAttributes } from 'react';
 import { cn } from '@/lib/utils';
 
 export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('rounded-lg border border-border bg-card shadow-xs', className)} {...props} />;
+  return <div className={cn('rounded-lg border border-border/70 bg-card shadow-[0_1px_2px_oklch(0.4_0.1_270/0.06),0_4px_16px_-4px_oklch(0.4_0.1_270/0.10)]', className)} {...props} />;
 }
 export function CardHeader({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return <div className={cn('flex flex-col gap-1 p-5 pb-3', className)} {...props} />;

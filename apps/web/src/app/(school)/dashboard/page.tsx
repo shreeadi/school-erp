@@ -23,9 +23,9 @@ interface Overview {
 
 function Stat({ label, value, icon: Icon, hint }: { label: string; value: number; icon: typeof Users; hint?: string }) {
   return (
-    <Card>
+    <Card className="stat-tile">
       <CardContent className="flex items-center gap-4 p-5">
-        <div className="flex h-10 w-10 items-center justify-center rounded-md bg-primary/10 text-primary"><Icon className="h-5 w-5" /></div>
+        <div className="tile-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl shadow-sm"><Icon className="h-5 w-5" /></div>
         <div>
           <div className="text-2xl font-semibold tabular-nums">{value.toLocaleString('en-IN')}</div>
           <div className="text-sm text-muted-foreground">{label}{hint ? ` · ${hint}` : ''}</div>
@@ -84,7 +84,7 @@ export default function DashboardPage() {
   const me = useSession();
   return (
     <>
-      <PageHeader title={`Welcome, ${me.user.fullName.split(' ')[0]}`} description={me.school.name} />
+      <PageHeader hero title={`Welcome, ${me.user.fullName.split(' ')[0]}`} description={me.school.name} />
       {can(me, 'dashboard:read') ? <><ManagementOverview /><ManagementPortalSummary /></> : me.staffId && me.teaching ? <TeacherDashboard /> : me.user.userType !== 'STAFF' ? <StudentDashboard /> : (
         <Card><CardContent className="p-6 text-sm text-muted-foreground">Your modules will appear here as they are enabled for your role.</CardContent></Card>
       )}

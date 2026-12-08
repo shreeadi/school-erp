@@ -21,7 +21,7 @@ export default function PlatformLogin() {
     } catch (err) { setError((err as Error).message); }
   }
   return (
-    <main className="flex min-h-screen items-center justify-center bg-foreground/[0.03] p-4">
+    <main className="hero-banner flex min-h-screen items-center justify-center p-4">
       <Card className="w-full max-w-sm">
         <CardHeader className="items-center text-center">
           <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-full bg-foreground text-background"><ShieldCheck className="h-6 w-6" /></div>

@@ -60,9 +60,9 @@ export function FileUploader({ files, onChange }: { files: FileRef[]; onChange: 
 
 export function StatTile({ label, value, hint, tone }: { label: string; value: React.ReactNode; hint?: React.ReactNode; tone?: 'danger' | 'success' }) {
   return (
-    <Card>
+    <Card className="stat-tile">
       <CardContent className="p-5">
-        <div className="text-sm text-muted-foreground">{label}</div>
+        <div className="text-sm font-medium text-muted-foreground">{label}</div>
         <div className={cn('mt-1 text-2xl font-semibold tabular-nums', tone === 'danger' && 'text-destructive', tone === 'success' && 'text-success')}>{value}</div>
         {hint && <div className="mt-1 text-xs text-muted-foreground">{hint}</div>}
       </CardContent>

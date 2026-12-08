@@ -2,7 +2,7 @@
 
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
-const BAR = '#3b5bdb'; // validated: lightness band, chroma floor, ≥3:1 on the light surface
+const BAR = '#4f46e5'; // validated: lightness band, chroma floor, ≥3:1 on the light surface
 
 export interface GradeEnrollment { grade: string; students: number; sections: number }
 
@@ -12,11 +12,11 @@ export function EnrollmentChart({ data }: { data: GradeEnrollment[] }) {
     <div className="h-72 w-full" role="img" aria-label="Active students by class">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -16 }} barCategoryGap="28%">
-          <CartesianGrid vertical={false} stroke="#e7e9ee" />
+          <CartesianGrid vertical={false} stroke="#e6e7f4" />
           <XAxis dataKey="grade" tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#6b7280' }} tickFormatter={(v: string) => v.replace('Class ', '')} />
           <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#6b7280' }} />
           <Tooltip
-            cursor={{ fill: 'rgba(59,91,219,0.08)' }}
+            cursor={{ fill: 'rgba(79,70,229,0.08)' }}
             content={({ active, payload }) => {
               if (!active || !payload?.length) return null;
               const d = payload[0].payload as GradeEnrollment;
