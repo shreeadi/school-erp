@@ -63,3 +63,10 @@ export interface Me {
     headOf: { id: string; name: string }[];
   };
 }
+
+/** Reads a query-string value once on the client (avoids a Suspense boundary for useSearchParams). */
+export function useQueryParam(name: string): string | null {
+  const [value, setValue] = useState<string | null>(null);
+  useEffect(() => { setValue(new URLSearchParams(window.location.search).get(name)); }, [name]);
+  return value;
+}

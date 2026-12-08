@@ -1,6 +1,6 @@
 'use client';
 
-import { BookOpen, GraduationCap, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, UserSquare2, X } from 'lucide-react';
+import { Award, BookOpen, CalendarClock, CalendarX2, ClipboardCheck, FileText, FolderOpen, GraduationCap, LayoutDashboard, LogOut, Megaphone, Menu, NotebookPen, ShieldCheck, Users, UserSquare2, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -14,8 +14,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
 
+  const family = me.user.userType !== 'STAFF';
   const nav = [
     { href: '/dashboard', label: 'Overview', icon: LayoutDashboard, show: true },
+    { href: '/timetable', label: 'Timetable', icon: CalendarClock, show: can(me, 'timetable:read') },
+    { href: '/attendance', label: 'Attendance', icon: ClipboardCheck, show: can(me, 'attendance:read') },
+    { href: '/homework', label: 'Homework', icon: NotebookPen, show: can(me, 'homework:read') },
+    { href: '/materials', label: 'Notes & materials', icon: FolderOpen, show: can(me, 'materials:read') },
+    { href: '/exams', label: family ? 'Exam schedule' : 'Exams & marks', icon: FileText, show: can(me, 'exams:read') },
+    { href: '/results', label: family ? 'Results & report card' : 'Class results', icon: Award, show: can(me, 'exams:read') && (family || Boolean(me.teaching) || can(me, 'exams:read', 'ALL')) },
+    { href: '/announcements', label: 'Notices & events', icon: Megaphone, show: can(me, 'announcements:read') },
+    { href: '/leave', label: family ? 'Leave applications' : 'Student leave', icon: CalendarX2, show: can(me, 'student_leave:read') },
     { href: '/students', label: me.user.userType === 'GUARDIAN' ? 'My children' : me.user.userType === 'STUDENT' ? 'My profile' : 'Students', icon: GraduationCap, show: can(me, 'students:read') },
     { href: '/staff', label: 'Staff', icon: UserSquare2, show: can(me, 'staff:read') && me.user.userType === 'STAFF' },
     { href: '/academics', label: 'Academic setup', icon: BookOpen, show: can(me, 'academics:read') && me.user.userType === 'STAFF' },
@@ -28,7 +37,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   const sidebar = (
-    <nav className="flex h-full flex-col gap-1 p-3">
+    <nav className="flex h-full flex-col gap-1 overflow-y-auto p-3">
       <div className="mb-4 px-2 py-3">
         <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{me.school.board === 'STATE_BOARD' ? me.school.boardName ?? 'State Board' : me.school.board}</div>
         <div className="font-semibold leading-tight">{me.school.name}</div>

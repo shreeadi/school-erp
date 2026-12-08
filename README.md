@@ -2,7 +2,7 @@
 
 A multi-tenant, AI-ready school management platform for schools of any board (CBSE, ICSE, State Boards, IB, Cambridge or a custom structure). One deployment serves many schools; each school's data is isolated in the database itself.
 
-This repository holds the **foundation phase**: tenancy, security, the configurable academic structure and core people records. The student, teacher and parent portals, fees (Razorpay), and the AI features are built on top of it in later phases.
+This repository holds the **foundation phase** (tenancy, security, the configurable academic structure and core people records) and **phase 2**, the student, teacher and parent portals. Fees (Razorpay) and the AI features are built on top of it in later phases.
 
 ## What's in the foundation
 
@@ -18,6 +18,21 @@ This repository holds the **foundation phase**: tenancy, security, the configura
 | **Background jobs** | BullMQ on Redis. An hourly job purges expired sessions. |
 | **AI service** | A separate FastAPI app. The API sends it an HMAC-signed tenant context, and every database read runs under the same RLS. |
 | **Web app** | Next.js, Tailwind and shadcn-style components. It has sign-in, a role-aware overview built from live data, students (search, filters, admission, detail), staff, academic setup, the role matrix and the Super Admin console. |
+
+## Phase 2: portals
+
+Every portal feature goes through the same RLS and scoped permissions as the foundation. Teachers act only on sections and subjects they teach (or lead as class teacher), parents only on their linked children, and students only on themselves.
+
+| Portal | What works |
+|---|---|
+| **Student** | Dashboard (today's classes, pending homework, attendance with a shortage alert, latest result, teacher remarks, notices and events), weekly timetable, homework with file submissions, notes and study material by chapter, attendance history, exam schedule, results with class averages and a weighted report card. |
+| **Parent** | Everything the student sees, for each child, with a child switcher. Leave applications (apply, withdraw, see the class teacher's decision). |
+| **Teacher** | Dashboard (today's periods, rolls to mark, submissions to grade, marks to enter), daily or per-period attendance with an edit window, monthly class report, homework creation and grading, sharing notes and files, marks entry per paper, class results with subject averages, pass rates and students whose marks dropped 10 points or more, notices to their own sections, leave review for their class, student remarks. |
+| **School office** | Periods and timetable editor with clash checks, exams and papers, publishing schedules and results (marks lock once published), school-wide attendance overview, notices and events for any audience. |
+
+**Files** are uploaded once, checked by type and content (magic bytes), and attached to homework, submissions or materials. Downloads use short-lived signed links, authorised through the record the file belongs to. Set `STORAGE_DRIVER=local` (default, files under `STORAGE_DIR`) or `s3` with the `S3_*` variables, and set `STORAGE_SIGNING_SECRET` (32+ characters) in production.
+
+**School settings** used by the portals: `attendanceMode` (`DAILY` or `PERIOD`), `attendanceEditWindowDays` (default 3) and `attendanceShortagePercent` (default 75).
 
 ## Quick start (Docker)
 
@@ -40,7 +55,7 @@ On first start the `migrate` job applies migrations and loads **synthetic** demo
 | `STMARYS` | ICSE, Pune | same names at **stmarys.demo** |
 | `SUNRISE` | Tamil Nadu State Board, Chennai | same names at **sunrise.demo** |
 
-The Super Admin is `superadmin@school-erp.demo`. The `parent@` account has two children, and `teacher@` and `hod@` show assignment-based access.
+The Super Admin is `superadmin@school-erp.demo`. The `parent@` account has two children (Class 7 A and Class 9 A), `student@` is in Class 7 A, and `teacher@` (class teacher of Class 1 B, Hindi in several classes) and `hod@` show assignment-based access. The demo data includes about five weeks of attendance, homework with submissions, study material PDFs, two published exams, one exam waiting for marks, notices, events and leave applications.
 
 ## Local development
 
@@ -78,6 +93,8 @@ The API suite checks the guarantees that matter most:
 - Role edits cannot grant more than the editor holds.
 - Platform and school sessions are separate.
 - Lockout, logout and revocation, and the CSRF origin check.
+- Every portal table has forced RLS; the migration's role grants match the code.
+- Attendance, homework, marks, leave, notices, remarks and files respect each role's scope (for example a teacher cannot mark another class, a parent cannot read another child's results, and published marks are locked).
 
 ## Repository layout
 
