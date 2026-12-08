@@ -5,7 +5,14 @@ import { AiModule } from './modules/ai/ai.module.js';
 import { AccessModule } from './modules/access/access.module.js';
 import { AcademicsModule } from './modules/academics/academics.module.js';
 import { AuditModule } from './modules/audit/audit.module.js';
+import { AttendanceModule } from './modules/attendance/attendance.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { CommunicationModule } from './modules/communication/communication.module.js';
+import { ExamsModule } from './modules/exams/exams.module.js';
+import { LearningModule } from './modules/learning/learning.module.js';
+import { PortalModule } from './modules/portal/portal.module.js';
+import { StorageModule } from './modules/storage/storage.module.js';
+import { TimetableModule } from './modules/timetable/timetable.module.js';
 import { HealthController } from './modules/health/health.controller.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
 import { PeopleModule } from './modules/people/people.module.js';
@@ -31,6 +38,13 @@ import { PrismaModule } from './prisma/prisma.module.js';
     RolesModule,
     AcademicsModule,
     PeopleModule,
+    StorageModule,
+    TimetableModule,
+    AttendanceModule,
+    LearningModule,
+    ExamsModule,
+    CommunicationModule,
+    PortalModule,
     AiModule,
     JobsModule.register(),
   ],

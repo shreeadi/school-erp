@@ -12,3 +12,4 @@ __pycache__/
 apps/api/src/generated/
 .DS_Store
 *.tsbuildinfo
+apps/api/storage/

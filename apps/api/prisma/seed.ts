@@ -15,6 +15,8 @@ const { PrismaService } = await import('../src/prisma/prisma.service.js');
 const { TenantDb } = await import('../src/prisma/tenant-db.service.js');
 const { ProvisioningService } = await import('../src/modules/platform/provisioning.service.js');
 const { hashPassword } = await import('../src/modules/auth/crypto.js');
+const { StorageService } = await import('../src/modules/storage/storage.service.js');
+const { seedPortals } = await import('./seed-portals.js');
 
 type Tx = import('../src/prisma/tenant-db.service.js').Tx;
 type Board = import('../src/generated/prisma/enums.js').Board;
@@ -63,6 +65,7 @@ const app = await NestFactory.createApplicationContext(AppModule, { logger: ['er
 const prisma = app.get(PrismaService);
 const db = app.get(TenantDb);
 const provisioning = app.get(ProvisioningService);
+const storage = app.get(StorageService);
 const passwordHash = await hashPassword(DEMO_PASSWORD);
 
 async function ensurePlatformAdmin() {
@@ -71,8 +74,10 @@ async function ensurePlatformAdmin() {
 }
 
 async function seedSchool(s: SchoolSeed) {
-  if (await prisma.school.findUnique({ where: { code: s.code } })) {
-    console.log(`• ${s.code} already exists, skipping`);
+  const existing = await prisma.school.findUnique({ where: { code: s.code } });
+  if (existing) {
+    console.log(`• ${s.code} already exists, skipping core records`);
+    await seedPortalData(s, existing.id, existing.timezone);
     return;
   }
   faker.seed(s.seed);
@@ -253,6 +258,18 @@ async function seedSchool(s: SchoolSeed) {
     students: await tx.student.count(), staff: await tx.staffProfile.count(), sections: await tx.section.count(), guardians: await tx.guardian.count(),
   }));
   console.log(`✓ ${s.code}: ${counts.students} students, ${counts.staff} staff, ${counts.sections} sections, ${counts.guardians} guardians`);
+  await seedPortalData(s, schoolId, school.timezone);
+}
+
+/** Portal data (phase 2). Runs once per school, also for schools seeded before phase 2. */
+async function seedPortalData(s: SchoolSeed, schoolId: string, timezone: string) {
+  if (await db.runFor(schoolId, (tx: Tx) => tx.period.count())) return;
+  await seedPortals(db, storage, schoolId, s.seed + 7, timezone);
+  const c = await db.runFor(schoolId, async (tx: Tx) => ({
+    timetable: await tx.timetableEntry.count(), attendance: await tx.attendanceRecord.count(), homework: await tx.homework.count(),
+    submissions: await tx.homeworkSubmission.count(), materials: await tx.studyMaterial.count(), marks: await tx.examMark.count(),
+  }));
+  console.log(`  portals: ${c.timetable} timetable slots, ${c.attendance} attendance records, ${c.homework} homework, ${c.submissions} submissions, ${c.materials} materials, ${c.marks} exam marks`);
 }
 
 try {

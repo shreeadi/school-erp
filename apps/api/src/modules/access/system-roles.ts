@@ -14,7 +14,11 @@ const readAll: Permission[] = [
   'school.settings:read', 'roles:read', 'dashboard:read', 'academics:read', 'grading:read',
   'staff:read', 'students:read', 'guardians:read', 'attendance:read', 'homework:read',
   'exams:read', 'fees:read', 'hr.leave:read',
+  'timetable:read', 'materials:read', 'announcements:read', 'student_leave:read', 'remarks:read',
 ];
+
+// Phase 2 grants are mirrored in prisma/migrations/20261208030000_portals for
+// schools provisioned before that migration. Keep the two in step.
 
 /**
  * Roles every school gets on provisioning. A school can edit their permissions
@@ -36,45 +40,47 @@ export const SYSTEM_ROLES: SystemRoleDefinition[] = [
     key: 'PRINCIPAL',
     name: 'Principal',
     description: 'Academic and administrative overview',
-    grants: [...readAll, 'audit:read', 'academics:manage', 'assignments:manage', 'exams:publish', 'hr.leave:approve', 'announcements:manage'],
+    grants: [...readAll, 'audit:read', 'academics:manage', 'assignments:manage', 'exams:publish', 'hr.leave:approve', 'announcements:manage',
+      'timetable:manage', 'student_leave:review'],
   },
   {
     key: 'ACADEMIC_COORDINATOR',
     name: 'Academic Coordinator',
     description: 'Curriculum and academic management',
     grants: ['school.settings:read', 'dashboard:read', 'academics:read', 'academics:manage', 'grading:read', 'grading:manage',
-      'assignments:manage', 'staff:read', 'students:read', 'guardians:read', 'attendance:read', 'homework:read', 'exams:read'],
+      'assignments:manage', 'staff:read', 'students:read', 'guardians:read', 'attendance:read', 'homework:read', 'exams:read',
+      'timetable:read', 'timetable:manage', 'materials:read', 'materials:manage', 'announcements:read', 'remarks:read'],
   },
   {
     key: 'ACCOUNTANT',
     name: 'Accountant',
     description: 'Fee and financial management',
-    grants: ['school.settings:read', 'academics:read', 'students:read', 'guardians:read', 'fees:read', 'fees:manage', 'fees:collect'],
+    grants: ['school.settings:read', 'academics:read', 'students:read', 'guardians:read', 'fees:read', 'fees:manage', 'fees:collect', 'announcements:read'],
   },
   {
     key: 'HR_MANAGER',
     name: 'HR Manager',
     description: 'Staff and leave management',
-    grants: ['school.settings:read', 'academics:read', 'staff:read', 'staff:manage', 'accounts:manage', 'hr.leave:read', 'hr.leave:approve'],
+    grants: ['school.settings:read', 'academics:read', 'staff:read', 'staff:manage', 'accounts:manage', 'hr.leave:read', 'hr.leave:approve', 'announcements:read'],
   },
   {
     key: 'LIBRARIAN',
     name: 'Librarian',
     description: 'Library management',
-    grants: ['school.settings:read', 'academics:read', 'students:read', 'staff:read', 'library:manage'],
+    grants: ['school.settings:read', 'academics:read', 'students:read', 'staff:read', 'library:manage', 'announcements:read'],
   },
   {
     key: 'TRANSPORT_MANAGER',
     name: 'Transport Manager',
     description: 'Transport operations',
-    grants: ['school.settings:read', 'academics:read', 'students:read', 'guardians:read', 'transport:manage'],
+    grants: ['school.settings:read', 'academics:read', 'students:read', 'guardians:read', 'transport:manage', 'announcements:read'],
   },
   {
     key: 'EXAMINATION_CONTROLLER',
     name: 'Examination Controller',
     description: 'Examination administration',
     grants: ['school.settings:read', 'academics:read', 'grading:read', 'grading:manage', 'students:read',
-      'exams:read', 'exams:manage', 'exams:enter_marks', 'exams:publish'],
+      'exams:read', 'exams:manage', 'exams:enter_marks', 'exams:publish', 'announcements:read', 'timetable:read'],
   },
   {
     key: 'TEACHER',
@@ -84,27 +90,34 @@ export const SYSTEM_ROLES: SystemRoleDefinition[] = [
       ['students:read', 'ASSIGNED'], ['guardians:read', 'ASSIGNED'], ['staff:read', 'ASSIGNED'],
       ['attendance:read', 'ASSIGNED'], ['attendance:mark', 'ASSIGNED'],
       ['homework:read', 'ASSIGNED'], ['homework:manage', 'ASSIGNED'],
-      ['exams:read', 'ASSIGNED'], ['exams:enter_marks', 'ASSIGNED']],
+      ['exams:read', 'ASSIGNED'], ['exams:enter_marks', 'ASSIGNED'],
+      'timetable:read', 'announcements:read', ['announcements:manage', 'ASSIGNED'],
+      ['materials:read', 'ASSIGNED'], ['materials:manage', 'ASSIGNED'],
+      ['student_leave:read', 'ASSIGNED'], ['student_leave:review', 'ASSIGNED'],
+      ['remarks:read', 'ASSIGNED'], ['remarks:manage', 'ASSIGNED']],
   },
   {
     key: 'EXAM_COORDINATOR',
     name: 'Examination Coordinator',
     description: 'Teacher who coordinates examination schedules',
-    grants: ['exams:read', 'exams:manage', 'grading:read'],
+    grants: ['exams:read', 'exams:manage', 'grading:read', 'announcements:read'],
   },
   {
     key: 'STUDENT',
     name: 'Student',
     description: 'Own academic records only',
     grants: ['school.settings:read', 'academics:read', 'grading:read', ['students:read', 'OWN'],
-      ['attendance:read', 'OWN'], ['homework:read', 'OWN'], ['exams:read', 'OWN']],
+      ['attendance:read', 'OWN'], ['homework:read', 'OWN'], ['exams:read', 'OWN'],
+      ['timetable:read', 'OWN'], ['materials:read', 'OWN'], ['homework:submit', 'OWN'], 'announcements:read', ['remarks:read', 'OWN']],
   },
   {
     key: 'GUARDIAN',
     name: 'Parent / Guardian',
     description: 'Records of linked children only',
     grants: ['school.settings:read', 'academics:read', 'grading:read', ['students:read', 'LINKED'], ['guardians:read', 'OWN'],
-      ['attendance:read', 'LINKED'], ['homework:read', 'LINKED'], ['exams:read', 'LINKED'], ['fees:read', 'LINKED']],
+      ['attendance:read', 'LINKED'], ['homework:read', 'LINKED'], ['exams:read', 'LINKED'], ['fees:read', 'LINKED'],
+      ['timetable:read', 'LINKED'], ['materials:read', 'LINKED'], 'announcements:read',
+      ['student_leave:apply', 'LINKED'], ['student_leave:read', 'LINKED'], ['remarks:read', 'LINKED']],
   },
 ];
 

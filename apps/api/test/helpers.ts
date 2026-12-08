@@ -39,6 +39,17 @@ export class Client {
   patch(path: string, body: unknown) { return this.req('PATCH', `/api/v1${path}`, body); }
   put(path: string, body: unknown) { return this.req('PUT', `/api/v1${path}`, body); }
 
+  /** Multipart upload of one file in the "file" field. */
+  async upload(path: string, name: string, bytes: Buffer | string, type = 'application/octet-stream') {
+    const form = new FormData();
+    form.append('file', new Blob([new Uint8Array(typeof bytes === 'string' ? Buffer.from(bytes) : bytes)], { type }), name);
+    const res = await fetch(`${this.base}/api/v1${path}`, { method: 'POST', headers: this.cookie ? { cookie: this.cookie } : {}, body: form });
+    const text = await res.text();
+    let json: any = undefined;
+    try { json = text ? JSON.parse(text) : undefined; } catch { json = text; }
+    return { status: res.status, body: json };
+  }
+
   async login(schoolCode: string, email: string, password = PASSWORD) {
     const r = await this.post('/auth/login', { schoolCode, email, password });
     if (r.status !== 200) throw new Error(`login ${email} failed: ${r.status} ${JSON.stringify(r.body)}`);

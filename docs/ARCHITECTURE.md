@@ -61,9 +61,17 @@ The API signs `{schoolId, userId, roles, exp}` with HMAC-SHA256 using the `AI_SE
 - S3 with signed URLs for documents (a later phase)
 - Secrets Manager for `POSTGRES_PASSWORD`, `APP_DB_PASSWORD`, `AI_SERVICE_TOKEN` and the LLM key
 
+## Portals (phase 2)
+
+- **Scoped queries.** Portal controllers never filter by hand. `AccessScopeService` builds the `where` for each permission and scope (`sectionWhere`, `homeworkWhere`, `submissionWhere`, `materialWhere`), and a record outside the caller's scope is a 404, so its existence is not revealed. Writes that need a teaching link (`assertTeaches`, `assertClassTeacher`) return 403 with a reason.
+- **Upgrading existing schools.** System role grants live in code (`system-roles.ts`). The phase 2 migration inserts the same new grants into existing schools' roles, one school at a time under that school's tenant, and a test checks that the two lists match.
+- **School dates.** Attendance, homework due dates and leave use the school's timezone (`SchoolSettingsService.today`). Date-only columns are stored as midnight UTC.
+- **Attendance.** One session per section, date and (optional) period, enforced by a unique index on `COALESCE(period_id, …)`. A roll must include every enrolled student. Teachers may correct only within `attendanceEditWindowDays`; the office can correct any past day in the academic year. Approved leave is flagged on the roll.
+- **Exams.** Families see a schedule only once it is published, and results only once results are published. Publishing requires complete mark sheets (unless forced) and locks them. Report cards weight each exam by its assessment category.
+- **Files.** `StorageService` has a local driver (HMAC-signed, expiring download tokens served by the API with a sandboxing CSP) and an S3 driver (pre-signed GET). Keys are prefixed with the school id. Uploads are type-checked by content, stored unattached, and can be attached only by their uploader. Download links are issued only after checking access to the owning homework, submission or material.
+
 ## Next phases
 
-1. Student, teacher and parent portals: attendance, homework, study materials, timetable, exams and report cards, announcements.
-2. Management modules: fees with Razorpay, HR and leave, library, transport, admissions, events.
-3. AI layer: document ingestion into pgvector, the study assistant, teacher insights and management analytics.
-4. Documents on S3-compatible storage with signed URLs, notifications (email, SMS, WhatsApp) through BullMQ, and multilingual UI.
+1. Management modules: fees with Razorpay, HR and leave, library, transport, admissions, events.
+2. AI layer: document ingestion into pgvector, the study assistant, teacher insights and management analytics.
+3. Notifications (email, SMS, WhatsApp) through BullMQ, and multilingual UI.

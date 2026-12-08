@@ -3,6 +3,9 @@
 import { BookOpen, GraduationCap, Layers, UserSquare2, Users } from 'lucide-react';
 import Link from 'next/link';
 import { EnrollmentChart, type GradeEnrollment } from '@/components/enrollment-chart';
+import { ManagementPortalSummary } from '@/components/portal/management-summary';
+import { StudentDashboard } from '@/components/portal/student-dashboard';
+import { TeacherDashboard } from '@/components/portal/teacher-dashboard';
 import { can, useSession } from '@/components/shell/session';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -77,73 +80,12 @@ function ManagementOverview() {
   );
 }
 
-function TeacherOverview() {
-  const me = useSession();
-  const t = me.teaching;
-  if (!t) return null;
-  return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <Card>
-        <CardHeader>
-          <CardTitle>My classes</CardTitle>
-          <CardDescription>
-            {[t.isClassTeacher && 'Class Teacher', t.isSubjectTeacher && 'Subject Teacher', t.isHeadOfDepartment && 'Head of Department'].filter(Boolean).join(' · ') || 'No assignments this year'}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-2">
-          {t.classTeacherOf.map((c) => <div key={c.sectionId} className="flex items-center justify-between text-sm"><span className="font-medium">{c.label}</span><Badge>Class teacher</Badge></div>)}
-          {t.subjects.length === 0 ? <Empty>No subjects assigned.</Empty> : (
-            <Table>
-              <THead><Tr><Th>Class</Th><Th>Subject</Th></Tr></THead>
-              <TBody>{t.subjects.map((s) => <Tr key={`${s.sectionId}-${s.subjectId}`}><Td>{s.label}</Td><Td>{s.subject}</Td></Tr>)}</TBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
-      {t.headOf.length > 0 && (
-        <Card>
-          <CardHeader><CardTitle>Departments I head</CardTitle></CardHeader>
-          <CardContent className="flex flex-wrap gap-2">{t.headOf.map((d) => <Badge key={d.id}>{d.name}</Badge>)}</CardContent>
-        </Card>
-      )}
-    </div>
-  );
-}
-
-interface StudentRow { id: string; admissionNumber: string; firstName: string; lastName: string | null; enrollments: { rollNumber: number | null; section: { name: string; grade: { name: string } } }[] }
-
-function FamilyOverview() {
-  const me = useSession();
-  const { data, loading, error } = useApi<Paged<StudentRow>>('/students?pageSize=20');
-  if (loading) return <Loading />;
-  if (error || !data) return <ErrorNote message={error?.message} />;
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{me.user.userType === 'GUARDIAN' ? 'My children' : 'My details'}</CardTitle>
-        <CardDescription>Attendance, homework and results appear here as those modules are switched on.</CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-3 sm:grid-cols-2">
-        {data.items.map((s) => (
-          <Link key={s.id} href={`/students/${s.id}`} className="rounded-md border border-border p-4 hover:bg-muted">
-            <div className="font-medium">{fullName(s)}</div>
-            <div className="text-sm text-muted-foreground">
-              {s.enrollments[0] ? `${s.enrollments[0].section.grade.name} ${s.enrollments[0].section.name}, roll no. ${s.enrollments[0].rollNumber ?? '—'}` : 'Not enrolled this year'}
-            </div>
-            <div className="mt-1 text-xs text-muted-foreground">{s.admissionNumber}</div>
-          </Link>
-        ))}
-      </CardContent>
-    </Card>
-  );
-}
-
 export default function DashboardPage() {
   const me = useSession();
   return (
     <>
       <PageHeader title={`Welcome, ${me.user.fullName.split(' ')[0]}`} description={me.school.name} />
-      {can(me, 'dashboard:read') ? <ManagementOverview /> : me.teaching ? <TeacherOverview /> : me.user.userType !== 'STAFF' ? <FamilyOverview /> : (
+      {can(me, 'dashboard:read') ? <><ManagementOverview /><ManagementPortalSummary /></> : me.staffId && me.teaching ? <TeacherDashboard /> : me.user.userType !== 'STAFF' ? <StudentDashboard /> : (
         <Card><CardContent className="p-6 text-sm text-muted-foreground">Your modules will appear here as they are enabled for your role.</CardContent></Card>
       )}
     </>

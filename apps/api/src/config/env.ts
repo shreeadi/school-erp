@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+
 /**
  * Typed, validated environment configuration. The process refuses to start
  * when a required value is missing, so misconfiguration fails fast.
@@ -32,6 +34,19 @@ export interface AppConfig {
   loginRateLimitPerMinute: number;
   aiServiceUrl: string;
   aiServiceToken: string;
+  storage: StorageConfig;
+}
+
+export interface StorageConfig {
+  driver: 'local' | 's3';
+  /** local driver: directory for uploaded files (mount a volume here). */
+  localDir: string;
+  /** HMAC key for local download links. */
+  signingSecret: string;
+  maxFileBytes: number;
+  /** Lifetime of a download link. */
+  urlTtlSeconds: number;
+  s3: { bucket: string; region: string; endpoint?: string; forcePathStyle: boolean; accessKeyId?: string; secretAccessKey?: string };
 }
 
 let cached: AppConfig | undefined;
@@ -59,7 +74,29 @@ export function loadConfig(): AppConfig {
     loginRateLimitPerMinute: int('AUTH_LOGIN_RATE_LIMIT', 10),
     aiServiceUrl: process.env.AI_SERVICE_URL ?? 'http://localhost:8000',
     aiServiceToken: process.env.AI_SERVICE_TOKEN ?? '',
+    storage: {
+      driver: process.env.STORAGE_DRIVER === 's3' ? 's3' : 'local',
+      localDir: process.env.STORAGE_DIR ?? './storage',
+      // Outside production a missing secret gets a per-process random one: links then expire on restart.
+      signingSecret: process.env.STORAGE_SIGNING_SECRET || (isProduction ? '' : randomBytes(32).toString('hex')),
+      maxFileBytes: int('FILE_MAX_MB', 10) * 1024 * 1024,
+      urlTtlSeconds: int('FILE_URL_TTL_SECONDS', 300),
+      s3: {
+        bucket: process.env.S3_BUCKET ?? '',
+        region: process.env.S3_REGION ?? 'ap-south-1',
+        endpoint: process.env.S3_ENDPOINT || undefined,
+        forcePathStyle: process.env.S3_FORCE_PATH_STYLE === 'true',
+        accessKeyId: process.env.S3_ACCESS_KEY_ID || undefined,
+        secretAccessKey: process.env.S3_SECRET_ACCESS_KEY || undefined,
+      },
+    },
   };
+  if (cached.storage.driver === 'local' && cached.storage.signingSecret.length < 32) {
+    throw new Error('STORAGE_SIGNING_SECRET must be at least 32 characters in production');
+  }
+  if (cached.storage.driver === 's3' && !cached.storage.s3.bucket) {
+    throw new Error('S3_BUCKET is required when STORAGE_DRIVER=s3');
+  }
   if (isProduction && cached.aiServiceToken.length < 32) {
     throw new Error('AI_SERVICE_TOKEN must be at least 32 characters in production');
   }
