@@ -6,7 +6,7 @@
  *   2. Record level: services narrow queries by the scopes the user holds
  *      (ALL / ASSIGNED / LINKED / OWN), see access-scope.service.ts.
  *
- * Modules marked "later phase" are declared now so that the role matrix is
+ * Modules marked "later phases" are declared now so that the role matrix is
  * complete and editable; their routes arrive with the module.
  */
 export const PERMISSIONS = {
@@ -34,15 +34,29 @@ export const PERMISSIONS = {
   'guardians:manage': 'Add, edit and link guardians',
   'accounts:manage': 'Create and disable portal login accounts',
 
-  // Later phases
+  // Portals (phase 2)
+  'timetable:read': 'View timetables and the bell schedule',
+  'timetable:manage': 'Configure periods and edit timetables',
   'attendance:read': 'View attendance',
   'attendance:mark': 'Mark and edit attendance',
   'homework:read': 'View homework',
   'homework:manage': 'Create and evaluate homework',
+  'homework:submit': 'Submit homework',
+  'materials:read': 'View notes and study materials',
+  'materials:manage': 'Upload and manage notes and study materials',
   'exams:read': 'View examinations and results',
   'exams:manage': 'Create examinations and schedules',
   'exams:enter_marks': 'Enter marks',
   'exams:publish': 'Approve and publish results and report cards',
+  'announcements:read': 'Read announcements and events',
+  'announcements:manage': 'Publish announcements',
+  'student_leave:apply': 'Apply for a student\'s leave',
+  'student_leave:read': 'View student leave applications',
+  'student_leave:review': 'Approve or reject student leave',
+  'remarks:read': 'View teacher remarks on students',
+  'remarks:manage': 'Add teacher remarks on students',
+
+  // Later phases
   'fees:read': 'View fee structures and dues',
   'fees:manage': 'Configure fees, concessions and refunds',
   'fees:collect': 'Record and reconcile payments',
@@ -50,7 +64,6 @@ export const PERMISSIONS = {
   'hr.leave:approve': 'Approve or reject leave',
   'library:manage': 'Manage the library',
   'transport:manage': 'Manage transport routes and vehicles',
-  'announcements:manage': 'Publish announcements',
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;

@@ -6,6 +6,10 @@ name: school-erp
 x-db-env: &db-env
   DATABASE_URL: postgresql://erp_app:${APP_DB_PASSWORD}@postgres:5432/school_erp
   MIGRATION_DATABASE_URL: postgresql://erp_owner:${POSTGRES_PASSWORD}@postgres:5432/school_erp
+  # Uploaded files. Switch to STORAGE_DRIVER=s3 (plus S3_* settings) for cloud deployments.
+  STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+  STORAGE_DIR: /app/storage
+  STORAGE_SIGNING_SECRET: ${STORAGE_SIGNING_SECRET:?Set STORAGE_SIGNING_SECRET in .env (see .env.example)}
 
 services:
   postgres:
@@ -45,6 +49,7 @@ services:
       AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN}
       SEED_DEMO: ${SEED_DEMO:-true}
     command: ["sh", "-c", "node node_modules/prisma/build/index.js migrate deploy && if [ \"$$SEED_DEMO\" = \"true\" ]; then node dist/prisma/seed.js; fi"]
+    volumes: [uploads:/app/storage]
     depends_on:
       postgres: { condition: service_healthy }
 
@@ -60,6 +65,7 @@ services:
       AI_SERVICE_URL: http://ai:8000
       AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN}
     ports: ["4000:4000"]
+    volumes: [uploads:/app/storage]
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -92,3 +98,4 @@ services:
 volumes:
   pgdata:
   redisdata:
+  uploads:

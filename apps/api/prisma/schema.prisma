@@ -9,8 +9,8 @@
 //   tenant-scoped and are only reachable through the platform module.
 
 generator client {
-  provider     = "prisma-client"
-  output       = "../src/generated/prisma"
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
   moduleFormat        = "esm"
   importFileExtension = "js"
 }
@@ -53,27 +53,42 @@ model School {
   createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz
 
-  users               User[]
-  roles               Role[]
-  rolePermissions     RolePermission[]
-  userRoles           UserRole[]
-  sessions            Session[]
-  auditLogs           AuditLog[]
-  academicYears       AcademicYear[]
-  grades              Grade[]
-  sections            Section[]
-  departments         Department[]
-  subjects            Subject[]
-  gradeSubjects       GradeSubject[]
-  gradingScales       GradingScale[]
-  gradingBands        GradingBand[]
-  examCategories      ExamCategory[]
-  staff               StaffProfile[]
-  teachingAssignments TeachingAssignment[]
-  students            Student[]
-  enrollments         Enrollment[]
-  guardians           Guardian[]
-  studentGuardians    StudentGuardian[]
+  users                 User[]
+  roles                 Role[]
+  rolePermissions       RolePermission[]
+  userRoles             UserRole[]
+  sessions              Session[]
+  auditLogs             AuditLog[]
+  academicYears         AcademicYear[]
+  grades                Grade[]
+  sections              Section[]
+  departments           Department[]
+  subjects              Subject[]
+  gradeSubjects         GradeSubject[]
+  gradingScales         GradingScale[]
+  gradingBands          GradingBand[]
+  examCategories        ExamCategory[]
+  staff                 StaffProfile[]
+  teachingAssignments   TeachingAssignment[]
+  students              Student[]
+  enrollments           Enrollment[]
+  guardians             Guardian[]
+  studentGuardians      StudentGuardian[]
+  storedFiles           StoredFile[]
+  periods               Period[]
+  timetableEntries      TimetableEntry[]
+  attendanceSessions    AttendanceSession[]
+  attendanceRecords     AttendanceRecord[]
+  homework              Homework[]
+  homeworkSubmissions   HomeworkSubmission[]
+  studyMaterials        StudyMaterial[]
+  studyMaterialSections StudyMaterialSection[]
+  exams                 Exam[]
+  examPapers            ExamPaper[]
+  examMarks             ExamMark[]
+  announcements         Announcement[]
+  studentLeaveRequests  StudentLeaveRequest[]
+  studentRemarks        StudentRemark[]
 
   @@map("schools")
 }
@@ -139,12 +154,18 @@ model User {
   createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz
   updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz
 
-  school       School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  roles        UserRole[]
-  sessions     Session[]
-  staffProfile StaffProfile?
-  student      Student?
-  guardian     Guardian?
+  school           School                @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  roles            UserRole[]
+  sessions         Session[]
+  staffProfile     StaffProfile?
+  student          Student?
+  guardian         Guardian?
+  uploadedFiles    StoredFile[]
+  attendanceMarked AttendanceSession[]
+  examMarksEntered ExamMark[]
+  announcements    Announcement[]
+  leaveRequested   StudentLeaveRequest[] @relation("LeaveRequestedBy")
+  leaveReviewed    StudentLeaveRequest[] @relation("LeaveReviewedBy")
 
   @@unique([schoolId, email])
   @@unique([id, schoolId])
@@ -268,6 +289,10 @@ model AcademicYear {
   gradeSubjects       GradeSubject[]
   teachingAssignments TeachingAssignment[]
   enrollments         Enrollment[]
+  timetableEntries    TimetableEntry[]
+  homework            Homework[]
+  studyMaterials      StudyMaterial[]
+  exams               Exam[]
 
   @@unique([schoolId, name])
   @@unique([id, schoolId])
@@ -284,9 +309,11 @@ model Grade {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
-  school        School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  sections      Section[]
-  gradeSubjects GradeSubject[]
+  school         School          @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  sections       Section[]
+  gradeSubjects  GradeSubject[]
+  studyMaterials StudyMaterial[]
+  examPapers     ExamPaper[]
 
   @@unique([schoolId, code])
   @@unique([id, schoolId])
@@ -305,12 +332,16 @@ model Section {
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
-  school              School               @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  academicYear        AcademicYear         @relation(fields: [academicYearId, schoolId], references: [id, schoolId], onDelete: Cascade)
-  grade               Grade                @relation(fields: [gradeId, schoolId], references: [id, schoolId], onDelete: Cascade)
-  classTeacher        StaffProfile?        @relation("ClassTeacher", fields: [classTeacherId, schoolId], references: [id, schoolId], onDelete: NoAction)
+  school              School                 @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  academicYear        AcademicYear           @relation(fields: [academicYearId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  grade               Grade                  @relation(fields: [gradeId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  classTeacher        StaffProfile?          @relation("ClassTeacher", fields: [classTeacherId, schoolId], references: [id, schoolId], onDelete: NoAction)
   teachingAssignments TeachingAssignment[]
   enrollments         Enrollment[]
+  timetableEntries    TimetableEntry[]
+  attendanceSessions  AttendanceSession[]
+  homework            Homework[]
+  materialSections    StudyMaterialSection[]
 
   @@unique([academicYearId, gradeId, name])
   @@unique([id, schoolId])
@@ -358,6 +389,12 @@ model Subject {
   department          Department?          @relation(fields: [departmentId, schoolId], references: [id, schoolId], onDelete: NoAction)
   gradeSubjects       GradeSubject[]
   teachingAssignments TeachingAssignment[]
+  timetableEntries    TimetableEntry[]
+  attendanceSessions  AttendanceSession[]
+  homework            Homework[]
+  studyMaterials      StudyMaterial[]
+  examPapers          ExamPaper[]
+  remarks             StudentRemark[]
 
   @@unique([schoolId, code])
   @@unique([id, schoolId])
@@ -448,8 +485,10 @@ model ExamCategory {
   updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
   school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  exams  Exam[]
 
   @@unique([schoolId, code])
+  @@unique([id, schoolId])
   @@map("exam_categories")
 }
 
@@ -480,6 +519,11 @@ model StaffProfile {
   headOfDepartments   Department[]         @relation("DepartmentHead")
   classTeacherOf      Section[]            @relation("ClassTeacher")
   teachingAssignments TeachingAssignment[]
+  timetableEntries    TimetableEntry[]
+  homework            Homework[]
+  gradedSubmissions   HomeworkSubmission[]
+  studyMaterials      StudyMaterial[]
+  remarks             StudentRemark[]
 
   @@unique([schoolId, employeeCode])
   @@unique([id, schoolId])
@@ -543,10 +587,15 @@ model Student {
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz
 
-  school      School            @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  user        User?             @relation(fields: [userId, schoolId], references: [id, schoolId], onDelete: NoAction)
-  enrollments Enrollment[]
-  guardians   StudentGuardian[]
+  school              School                @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user                User?                 @relation(fields: [userId, schoolId], references: [id, schoolId], onDelete: NoAction)
+  enrollments         Enrollment[]
+  guardians           StudentGuardian[]
+  attendanceRecords   AttendanceRecord[]
+  homeworkSubmissions HomeworkSubmission[]
+  examMarks           ExamMark[]
+  leaveRequests       StudentLeaveRequest[]
+  remarks             StudentRemark[]
 
   @@unique([schoolId, admissionNumber])
   @@unique([userId, schoolId])
@@ -630,4 +679,414 @@ model StudentGuardian {
   @@unique([studentId, guardianId])
   @@index([schoolId, guardianId])
   @@map("student_guardians")
+}
+
+// ═══════════════════════ Phase 2: portals (tenant) ═══════════════════════
+//
+// Everything below follows the same rules as the foundation: `school_id` on
+// every row, composite (id, school_id) foreign keys, and RLS in the migration.
+
+// ───────────────────────────── Files ─────────────────────────────
+
+// A file in object storage. Uploaded first (unattached, owned by the uploader),
+// then attached to exactly one parent record. Downloads are authorised through
+// the parent record and served through short-lived signed URLs.
+model StoredFile {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId     String   @map("school_id") @db.Uuid
+  storageKey   String   @unique @map("storage_key")
+  originalName String   @map("original_name")
+  contentType  String   @map("content_type")
+  sizeBytes    Int      @map("size_bytes")
+  sha256       String
+  uploadedById String   @map("uploaded_by_id") @db.Uuid
+  homeworkId   String?  @map("homework_id") @db.Uuid
+  submissionId String?  @map("submission_id") @db.Uuid
+  materialId   String?  @map("material_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  school     School              @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  uploadedBy User                @relation(fields: [uploadedById, schoolId], references: [id, schoolId], onDelete: Cascade)
+  homework   Homework?           @relation(fields: [homeworkId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  submission HomeworkSubmission? @relation(fields: [submissionId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  material   StudyMaterial?      @relation(fields: [materialId, schoolId], references: [id, schoolId], onDelete: Cascade)
+
+  @@unique([id, schoolId])
+  @@index([schoolId, uploadedById])
+  @@map("stored_files")
+}
+
+// ─────────────────────────── Timetable ───────────────────────────
+
+// The school's bell schedule. Breaks are periods too, so the day reads in order.
+model Period {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId  String   @map("school_id") @db.Uuid
+  name      String // "Period 1", "Lunch"
+  startTime String   @map("start_time") // "08:40" (school local time)
+  endTime   String   @map("end_time")
+  sortOrder Int      @map("sort_order")
+  isBreak   Boolean  @default(false) @map("is_break")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  school             School              @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  timetableEntries   TimetableEntry[]
+  attendanceSessions AttendanceSession[]
+
+  @@unique([schoolId, sortOrder])
+  @@unique([id, schoolId])
+  @@map("periods")
+}
+
+model TimetableEntry {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId       String   @map("school_id") @db.Uuid
+  academicYearId String   @map("academic_year_id") @db.Uuid
+  sectionId      String   @map("section_id") @db.Uuid
+  dayOfWeek      Int      @map("day_of_week") // 1 = Monday … 6 = Saturday
+  periodId       String   @map("period_id") @db.Uuid
+  subjectId      String   @map("subject_id") @db.Uuid
+  staffId        String?  @map("staff_id") @db.Uuid
+  room           String?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  school       School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear  @relation(fields: [academicYearId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  section      Section       @relation(fields: [sectionId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  period       Period        @relation(fields: [periodId, schoolId], references: [id, schoolId], onDelete: NoAction)
+  subject      Subject       @relation(fields: [subjectId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  staff        StaffProfile? @relation(fields: [staffId, schoolId], references: [id, schoolId], onDelete: NoAction)
+
+  @@unique([sectionId, dayOfWeek, periodId])
+  @@index([schoolId, staffId, dayOfWeek])
+  @@map("timetable_entries")
+}
+
+// ─────────────────────────── Attendance ───────────────────────────
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+}
+
+// One roll call: a section on a date, either for the whole day (period_id NULL)
+// or for one period. Uniqueness (with NULL period) is enforced in SQL.
+model AttendanceSession {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId   String   @map("school_id") @db.Uuid
+  sectionId  String   @map("section_id") @db.Uuid
+  date       DateTime @db.Date
+  periodId   String?  @map("period_id") @db.Uuid
+  subjectId  String?  @map("subject_id") @db.Uuid
+  markedById String   @map("marked_by_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  school   School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  section  Section            @relation(fields: [sectionId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  period   Period?            @relation(fields: [periodId, schoolId], references: [id, schoolId], onDelete: NoAction)
+  subject  Subject?           @relation(fields: [subjectId, schoolId], references: [id, schoolId], onDelete: NoAction)
+  markedBy User               @relation(fields: [markedById, schoolId], references: [id, schoolId], onDelete: NoAction)
+  records  AttendanceRecord[]
+
+  @@unique([id, schoolId])
+  @@index([schoolId, sectionId, date])
+  @@map("attendance_sessions")
+}
+
+model AttendanceRecord {
+  id        String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId  String           @map("school_id") @db.Uuid
+  sessionId String           @map("session_id") @db.Uuid
+  studentId String           @map("student_id") @db.Uuid
+  status    AttendanceStatus
+  remark    String?
+
+  school  School            @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  session AttendanceSession @relation(fields: [sessionId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  student Student           @relation(fields: [studentId, schoolId], references: [id, schoolId], onDelete: Cascade)
+
+  @@unique([sessionId, studentId])
+  @@index([schoolId, studentId])
+  @@map("attendance_records")
+}
+
+// ─────────────────────────── Homework ───────────────────────────
+
+model Homework {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId         String   @map("school_id") @db.Uuid
+  academicYearId   String   @map("academic_year_id") @db.Uuid
+  sectionId        String   @map("section_id") @db.Uuid
+  subjectId        String   @map("subject_id") @db.Uuid
+  createdById      String   @map("created_by_id") @db.Uuid // staff profile
+  title            String
+  instructions     String
+  assignedOn       DateTime @map("assigned_on") @db.Date
+  dueAt            DateTime @map("due_at") @db.Timestamptz
+  maxMarks         Int?     @map("max_marks")
+  allowSubmissions Boolean  @default(true) @map("allow_submissions")
+  allowLate        Boolean  @default(true) @map("allow_late")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  school       School               @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear         @relation(fields: [academicYearId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  section      Section              @relation(fields: [sectionId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  subject      Subject              @relation(fields: [subjectId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  createdBy    StaffProfile         @relation(fields: [createdById, schoolId], references: [id, schoolId], onDelete: NoAction)
+  attachments  StoredFile[]
+  submissions  HomeworkSubmission[]
+
+  @@unique([id, schoolId])
+  @@index([schoolId, sectionId, dueAt])
+  @@map("homework")
+}
+
+enum SubmissionStatus {
+  SUBMITTED
+  LATE
+  RETURNED // sent back for rework
+  GRADED
+}
+
+model HomeworkSubmission {
+  id          String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId    String           @map("school_id") @db.Uuid
+  homeworkId  String           @map("homework_id") @db.Uuid
+  studentId   String           @map("student_id") @db.Uuid
+  text        String?
+  status      SubmissionStatus
+  submittedAt DateTime         @map("submitted_at") @db.Timestamptz
+  marks       Decimal?         @db.Decimal(6, 2)
+  feedback    String?
+  gradedById  String?          @map("graded_by_id") @db.Uuid
+  gradedAt    DateTime?        @map("graded_at") @db.Timestamptz
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+
+  school      School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  homework    Homework      @relation(fields: [homeworkId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  student     Student       @relation(fields: [studentId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  gradedBy    StaffProfile? @relation(fields: [gradedById, schoolId], references: [id, schoolId], onDelete: NoAction)
+  attachments StoredFile[]
+
+  @@unique([homeworkId, studentId])
+  @@unique([id, schoolId])
+  @@index([schoolId, studentId])
+  @@map("homework_submissions")
+}
+
+// ─────────────────────── Notes & study materials ───────────────────────
+
+model StudyMaterial {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId       String   @map("school_id") @db.Uuid
+  academicYearId String   @map("academic_year_id") @db.Uuid
+  gradeId        String   @map("grade_id") @db.Uuid
+  subjectId      String   @map("subject_id") @db.Uuid
+  chapter        String
+  title          String
+  description    String?
+  linkUrl        String?  @map("link_url")
+  createdById    String   @map("created_by_id") @db.Uuid // staff profile
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  school       School                 @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear           @relation(fields: [academicYearId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  grade        Grade                  @relation(fields: [gradeId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  subject      Subject                @relation(fields: [subjectId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  createdBy    StaffProfile           @relation(fields: [createdById, schoolId], references: [id, schoolId], onDelete: NoAction)
+  sections     StudyMaterialSection[]
+  files        StoredFile[]
+
+  @@unique([id, schoolId])
+  @@index([schoolId, gradeId, subjectId])
+  @@map("study_materials")
+}
+
+// Which sections a material is shared with.
+model StudyMaterialSection {
+  id         String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId   String @map("school_id") @db.Uuid
+  materialId String @map("material_id") @db.Uuid
+  sectionId  String @map("section_id") @db.Uuid
+
+  school   School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  material StudyMaterial @relation(fields: [materialId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  section  Section       @relation(fields: [sectionId, schoolId], references: [id, schoolId], onDelete: Cascade)
+
+  @@unique([materialId, sectionId])
+  @@index([schoolId, sectionId])
+  @@map("study_material_sections")
+}
+
+// ─────────────────────── Examinations & results ───────────────────────
+
+model Exam {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId           String    @map("school_id") @db.Uuid
+  academicYearId     String    @map("academic_year_id") @db.Uuid
+  examCategoryId     String    @map("exam_category_id") @db.Uuid
+  name               String
+  startDate          DateTime  @map("start_date") @db.Date
+  endDate            DateTime  @map("end_date") @db.Date
+  schedulePublished  Boolean   @default(false) @map("schedule_published")
+  resultsPublishedAt DateTime? @map("results_published_at") @db.Timestamptz
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  school       School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear @relation(fields: [academicYearId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  category     ExamCategory @relation(fields: [examCategoryId, schoolId], references: [id, schoolId], onDelete: NoAction)
+  papers       ExamPaper[]
+
+  @@unique([academicYearId, name])
+  @@unique([id, schoolId])
+  @@map("exams")
+}
+
+// One subject's paper for one class within an exam.
+model ExamPaper {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId     String   @map("school_id") @db.Uuid
+  examId       String   @map("exam_id") @db.Uuid
+  gradeId      String   @map("grade_id") @db.Uuid
+  subjectId    String   @map("subject_id") @db.Uuid
+  date         DateTime @db.Date
+  startTime    String   @map("start_time")
+  durationMins Int      @map("duration_mins")
+  maxMarks     Int      @map("max_marks")
+  passingMarks Int?     @map("passing_marks")
+
+  school  School     @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  exam    Exam       @relation(fields: [examId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  grade   Grade      @relation(fields: [gradeId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  subject Subject    @relation(fields: [subjectId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  marks   ExamMark[]
+
+  @@unique([examId, gradeId, subjectId])
+  @@unique([id, schoolId])
+  @@map("exam_papers")
+}
+
+model ExamMark {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId      String   @map("school_id") @db.Uuid
+  paperId       String   @map("paper_id") @db.Uuid
+  studentId     String   @map("student_id") @db.Uuid
+  marksObtained Decimal? @map("marks_obtained") @db.Decimal(6, 2)
+  isAbsent      Boolean  @default(false) @map("is_absent")
+  remark        String?
+  enteredById   String   @map("entered_by_id") @db.Uuid
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  school    School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  paper     ExamPaper @relation(fields: [paperId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  student   Student   @relation(fields: [studentId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  enteredBy User      @relation(fields: [enteredById, schoolId], references: [id, schoolId], onDelete: NoAction)
+
+  @@unique([paperId, studentId])
+  @@index([schoolId, studentId])
+  @@map("exam_marks")
+}
+
+// ─────────────────────── Announcements & events ───────────────────────
+
+enum AnnouncementAudience {
+  EVERYONE
+  STAFF
+  STUDENTS
+  GUARDIANS
+  STUDENTS_AND_GUARDIANS
+}
+
+// A notice to an audience, optionally narrowed to some classes or sections.
+// With `event_date` set it also shows as an upcoming event.
+model Announcement {
+  id          String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId    String               @map("school_id") @db.Uuid
+  title       String
+  body        String
+  audience    AnnouncementAudience
+  gradeIds    String[]             @default([]) @map("grade_ids") @db.Uuid
+  sectionIds  String[]             @default([]) @map("section_ids") @db.Uuid
+  eventDate   DateTime?            @map("event_date") @db.Date
+  isPinned    Boolean              @default(false) @map("is_pinned")
+  publishedAt DateTime             @default(now()) @map("published_at") @db.Timestamptz
+  expiresAt   DateTime?            @map("expires_at") @db.Timestamptz
+  createdById String               @map("created_by_id") @db.Uuid
+  createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz
+
+  school    School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  createdBy User   @relation(fields: [createdById, schoolId], references: [id, schoolId], onDelete: NoAction)
+
+  @@index([schoolId, publishedAt])
+  @@map("announcements")
+}
+
+// ─────────────────────── Student leave & remarks ───────────────────────
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+// A parent's leave application for a child. The class teacher reviews it;
+// approved days show as EXCUSED when attendance is marked.
+model StudentLeaveRequest {
+  id            String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId      String      @map("school_id") @db.Uuid
+  studentId     String      @map("student_id") @db.Uuid
+  fromDate      DateTime    @map("from_date") @db.Date
+  toDate        DateTime    @map("to_date") @db.Date
+  reason        String
+  status        LeaveStatus @default(PENDING)
+  requestedById String      @map("requested_by_id") @db.Uuid
+  reviewedById  String?     @map("reviewed_by_id") @db.Uuid
+  reviewedAt    DateTime?   @map("reviewed_at") @db.Timestamptz
+  reviewNote    String?     @map("review_note")
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz
+
+  school      School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student     Student @relation(fields: [studentId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  requestedBy User    @relation("LeaveRequestedBy", fields: [requestedById, schoolId], references: [id, schoolId], onDelete: NoAction)
+  reviewedBy  User?   @relation("LeaveReviewedBy", fields: [reviewedById, schoolId], references: [id, schoolId], onDelete: NoAction)
+
+  @@index([schoolId, studentId])
+  @@map("student_leave_requests")
+}
+
+enum RemarkCategory {
+  ACADEMIC
+  BEHAVIOUR
+  ACHIEVEMENT
+  SUPPORT_NEEDED
+}
+
+// A teacher's note on a student. Guardians and the student see it only when
+// `shared_with_family` is set.
+model StudentRemark {
+  id               String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId         String         @map("school_id") @db.Uuid
+  studentId        String         @map("student_id") @db.Uuid
+  staffId          String         @map("staff_id") @db.Uuid
+  subjectId        String?        @map("subject_id") @db.Uuid
+  category         RemarkCategory
+  text             String
+  sharedWithFamily Boolean        @default(false) @map("shared_with_family")
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz
+
+  school  School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student Student      @relation(fields: [studentId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  staff   StaffProfile @relation(fields: [staffId, schoolId], references: [id, schoolId], onDelete: NoAction)
+  subject Subject?     @relation(fields: [subjectId, schoolId], references: [id, schoolId], onDelete: NoAction)
+
+  @@index([schoolId, studentId])
+  @@map("student_remarks")
 }

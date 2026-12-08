@@ -17,7 +17,10 @@ class UpdateSchoolDto {
   @IsOptional() @IsObject() settings?: Record<string, unknown>;
 }
 
-const ALLOWED_SETTING_KEYS = new Set(['admissionNumberPrefix', 'attendanceMode', 'workingDays', 'periodsPerDay', 'reportCardTemplate', 'promotionPolicy']);
+const ALLOWED_SETTING_KEYS = new Set([
+  'admissionNumberPrefix', 'attendanceMode', 'workingDays', 'periodsPerDay', 'reportCardTemplate', 'promotionPolicy',
+  'attendanceEditWindowDays', 'attendanceShortagePercent',
+]);
 
 @ApiTags('School')
 @ApiCookieAuth()
