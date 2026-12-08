@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 export function Table({ className, ...props }: HTMLAttributes<HTMLTableElement>) {
   return <div className="w-full overflow-x-auto"><table className={cn('w-full caption-bottom text-sm', className)} {...props} /></div>;
 }
-export const THead = (p: HTMLAttributes<HTMLTableSectionElement>) => <thead className="[&_tr]:border-b" {...p} />;
+export const THead = (p: HTMLAttributes<HTMLTableSectionElement>) => <thead className="bg-muted/70 [&_tr]:border-b [&_tr]:hover:bg-transparent" {...p} />;
 export const TBody = (p: HTMLAttributes<HTMLTableSectionElement>) => <tbody className="[&_tr:last-child]:border-0" {...p} />;
 export function Tr({ className, ...props }: HTMLAttributes<HTMLTableRowElement>) {
   return <tr className={cn('border-b border-border transition-colors hover:bg-muted/50', className)} {...props} />;

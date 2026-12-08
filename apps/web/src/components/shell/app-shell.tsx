@@ -38,40 +38,43 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const sidebar = (
     <nav className="flex h-full flex-col gap-1 overflow-y-auto p-3">
-      <div className="mb-4 px-2 py-3">
-        <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{me.school.board === 'STATE_BOARD' ? me.school.boardName ?? 'State Board' : me.school.board}</div>
-        <div className="font-semibold leading-tight">{me.school.name}</div>
+      <div className="mb-4 flex items-center gap-3 px-2 py-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-300 to-pink-400 text-indigo-950 shadow-md"><GraduationCap className="h-5 w-5" /></div>
+        <div className="min-w-0">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-indigo-200">{me.school.board === 'STATE_BOARD' ? me.school.boardName ?? 'State Board' : me.school.board}</div>
+          <div className="font-semibold leading-tight text-white">{me.school.name}</div>
+        </div>
       </div>
       {nav.map((n) => (
         <Link key={n.href} href={n.href} onClick={() => setOpen(false)}
-          className={cn('flex items-center gap-2.5 rounded-md px-3 py-2 text-sm', pathname.startsWith(n.href) ? 'bg-primary/10 font-medium text-primary' : 'hover:bg-muted')}>
-          <n.icon className="h-4 w-4" />{n.label}
+          className={cn('flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors', pathname.startsWith(n.href) ? 'bg-white font-medium text-indigo-700 shadow-sm' : 'text-indigo-100/90 hover:bg-white/10 hover:text-white')}>
+          <n.icon className={cn('h-4 w-4', !pathname.startsWith(n.href) && 'text-indigo-300')} />{n.label}
         </Link>
       ))}
-      <div className="mt-auto border-t border-border pt-3">
+      <div className="mt-auto border-t border-white/15 pt-3">
         <div className="px-3 pb-2 text-sm">
-          <div className="font-medium">{me.user.fullName}</div>
-          <div className="truncate text-xs text-muted-foreground">{me.roles.map(titleCase).join(', ') || titleCase(me.user.userType)}</div>
+          <div className="font-medium text-white">{me.user.fullName}</div>
+          <div className="truncate text-xs text-indigo-200">{me.roles.map(titleCase).join(', ') || titleCase(me.user.userType)}</div>
         </div>
-        <button onClick={logout} className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm hover:bg-muted"><LogOut className="h-4 w-4" />Sign out</button>
+        <button onClick={logout} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-indigo-100/90 hover:bg-white/10 hover:text-white"><LogOut className="h-4 w-4" />Sign out</button>
       </div>
     </nav>
   );
 
   return (
     <div className="flex min-h-screen">
-      <aside className="hidden w-64 shrink-0 border-r border-border bg-card md:block">{sidebar}</aside>
+      <aside className="app-sidebar hidden w-64 shrink-0 md:block"><div className="sticky top-0 h-screen">{sidebar}</div></aside>
       {open && (
         <div className="fixed inset-0 z-40 md:hidden">
           <div className="absolute inset-0 bg-black/30" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-64 bg-card shadow-xl">{sidebar}</aside>
+          <aside className="app-sidebar absolute inset-y-0 left-0 w-64 shadow-xl">{sidebar}</aside>
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 items-center gap-3 border-b border-border bg-card px-4 md:hidden">
+        <header className="app-sidebar flex h-14 items-center gap-3 px-4 text-white md:hidden">
           <button aria-label={open ? 'Close menu' : 'Open menu'} onClick={() => setOpen(!open)}>{open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
           <span className="font-semibold">{me.school.name}</span>
-          <Users className="ml-auto h-4 w-4 text-muted-foreground" />
+          <Users className="ml-auto h-4 w-4 text-indigo-200" />
         </header>
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-8">{children}</main>
       </div>

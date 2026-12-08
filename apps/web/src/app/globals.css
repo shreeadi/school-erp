@@ -1,18 +1,52 @@
 @import "tailwindcss";
 
 @theme {
-  --color-background: oklch(0.985 0.002 247);
-  --color-foreground: oklch(0.21 0.02 265);
+  --color-background: oklch(0.968 0.014 268);
+  --color-foreground: oklch(0.22 0.03 270);
   --color-card: oklch(1 0 0);
-  --color-muted: oklch(0.96 0.005 250);
-  --color-muted-foreground: oklch(0.52 0.02 260);
-  --color-border: oklch(0.91 0.008 255);
-  --color-primary: oklch(0.47 0.16 262);
+  --color-muted: oklch(0.955 0.014 268);
+  --color-muted-foreground: oklch(0.5 0.03 268);
+  --color-border: oklch(0.9 0.02 268);
+  --color-primary: oklch(0.5 0.2 270);
   --color-primary-foreground: oklch(0.99 0 0);
   --color-destructive: oklch(0.58 0.21 27);
-  --color-success: oklch(0.6 0.14 155);
-  --radius-lg: 0.75rem;
+  --color-success: oklch(0.58 0.14 155);
+  --color-sidebar: oklch(0.27 0.09 275);
+  --color-sidebar-foreground: oklch(0.93 0.03 275);
+  --radius-lg: 0.85rem;
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
 }
 
-html, body { background: var(--color-background); color: var(--color-foreground); }
+html, body { color: var(--color-foreground); }
+body {
+  background:
+    radial-gradient(1200px 420px at 85% -120px, oklch(0.9 0.06 300 / 0.55), transparent 70%),
+    radial-gradient(900px 380px at 20% -160px, oklch(0.9 0.06 230 / 0.5), transparent 70%),
+    var(--color-background);
+  background-attachment: fixed;
+}
+
+/* Sidebar: deep indigo to violet. */
+.app-sidebar {
+  background: linear-gradient(180deg, oklch(0.31 0.12 272) 0%, oklch(0.25 0.1 285) 100%);
+  color: var(--color-sidebar-foreground);
+}
+
+/* Banner behind the dashboard welcome. */
+.hero-banner {
+  background:
+    radial-gradient(500px 200px at 100% 0%, oklch(0.75 0.15 330 / 0.45), transparent 70%),
+    linear-gradient(120deg, oklch(0.5 0.2 270) 0%, oklch(0.52 0.2 295) 55%, oklch(0.6 0.15 220) 100%);
+}
+
+/* Stat tiles take a colour by position, so a row of tiles reads as a set. */
+.stat-tile { --tile: var(--color-indigo-600); --tile-soft: var(--color-indigo-50); }
+.stat-tile:nth-child(4n+2) { --tile: var(--color-emerald-600); --tile-soft: var(--color-emerald-50); }
+.stat-tile:nth-child(4n+3) { --tile: var(--color-amber-600); --tile-soft: var(--color-amber-50); }
+.stat-tile:nth-child(4n+4) { --tile: var(--color-pink-600); --tile-soft: var(--color-pink-50); }
+.stat-tile {
+  border-top: 3px solid var(--tile);
+  background: linear-gradient(160deg, var(--tile-soft) 0%, var(--color-card) 65%);
+}
+.stat-tile .tile-icon { background: var(--tile); color: white; }
+.stat-tile .tile-accent { color: var(--tile); }
