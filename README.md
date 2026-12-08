@@ -22,9 +22,14 @@ This repository holds the **foundation phase**: tenancy, security, the configura
 ## Quick start (Docker)
 
 ```bash
-cp .env.example .env          # change the secrets before any shared deployment
 docker compose up --build
 ```
+
+No `.env` file is needed for local use. Every secret falls back to a dev-only default (the same values as `.env.example`). Before any shared or cloud deployment, copy `.env.example` to `.env` and replace every secret.
+
+The first start takes a minute or two: Postgres and Redis start, the `migrate` job runs, then the API starts and the web app starts once the API is healthy.
+
+**Troubleshooting.** If Postgres fails with `superuser password is not specified`, or the web logs show `getaddrinfo EAI_AGAIN api`, an earlier failed start left things half-created. Reset and start again with `docker compose down -v` then `docker compose up --build`. `down -v` deletes the database volume, so only use it on local demo data. The database passwords only take effect on the first start of a fresh volume, so after changing them in `.env` you also need `down -v`.
 
 - Web app: http://localhost:3000
 - API docs (Swagger): http://localhost:4000/api/docs
