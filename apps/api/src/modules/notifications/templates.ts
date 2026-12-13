@@ -160,7 +160,7 @@ export function toLocale(value: string | null | undefined): Locale {
 
 /** A date-only value (stored as midnight UTC) in the reader's language, e.g. "15 Dec 2026" or "15 दिस॰ 2026". */
 export function formatDateFor(d: Date, locale: Locale): string {
-  return new Intl.DateTimeFormat(`${locale}-IN`, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(d);
+  return new Intl.DateTimeFormat(`${locale}-IN-u-nu-latn`, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(d);
 }
 
 /** Fills {placeholders}; unknown placeholders become empty, and runs of spaces left behind are tidied. */

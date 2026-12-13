@@ -9,9 +9,13 @@ export function fullName(p: { firstName: string; lastName?: string | null }) {
   return [p.firstName, p.lastName].filter(Boolean).join(' ');
 }
 
+/** Language of dates across the app; the i18n provider sets it from the user's language. */
+let dateLocale = 'en-IN';
+export function setDateLocale(tag: string) { dateLocale = tag; }
+
 export function formatDate(value: string | Date | null | undefined) {
   if (!value) return '—';
-  return new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  return new Date(value).toLocaleDateString(dateLocale, { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 
 export function titleCase(value: string) {
@@ -20,7 +24,7 @@ export function titleCase(value: string) {
 
 export function formatDateTime(value: string | Date | null | undefined) {
   if (!value) return '—';
-  return new Date(value).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+  return new Date(value).toLocaleString(dateLocale, { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 }
 
 export function weekdayName(n: number, short = false) {

@@ -49,8 +49,8 @@ export function useApi<T>(path: string | null) {
 export interface Paged<T> { items: T[]; total: number; page: number; pageSize: number; totalPages: number }
 
 export interface Me {
-  user: { id: string; email: string; fullName: string; userType: 'STAFF' | 'STUDENT' | 'GUARDIAN' };
-  school: { id: string; code: string; name: string; board: string; boardName: string | null };
+  user: { id: string; email: string; fullName: string; userType: 'STAFF' | 'STUDENT' | 'GUARDIAN'; locale: string | null };
+  school: { id: string; code: string; name: string; board: string; boardName: string | null; locale?: string | null };
   roles: string[];
   permissions: Record<string, string[]>;
   staffId: string | null;

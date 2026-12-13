@@ -7,6 +7,7 @@ import { FeeDeskDashboard } from '@/components/fees/fee-overview';
 import { ManagementPortalSummary } from '@/components/portal/management-summary';
 import { StudentDashboard } from '@/components/portal/student-dashboard';
 import { TeacherDashboard } from '@/components/portal/teacher-dashboard';
+import { useT } from '@/components/shell/i18n';
 import { can, useSession } from '@/components/shell/session';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -83,12 +84,13 @@ function ManagementOverview() {
 
 export default function DashboardPage() {
   const me = useSession();
-  const t = me.teaching;
+  const { t } = useT();
+  const teach = me.teaching;
   // Office staff who handle fees but do not teach (e.g. the accountant) start at the fee desk.
-  const feeDesk = me.user.userType === 'STAFF' && can(me, 'fees:read', 'ALL') && !(t && (t.isClassTeacher || t.isSubjectTeacher || t.isHeadOfDepartment));
+  const feeDesk = me.user.userType === 'STAFF' && can(me, 'fees:read', 'ALL') && !(teach && (teach.isClassTeacher || teach.isSubjectTeacher || teach.isHeadOfDepartment));
   return (
     <>
-      <PageHeader hero title={`Welcome, ${me.user.fullName.split(' ')[0]}`} description={me.school.name} />
+      <PageHeader hero title={t('dash.welcome', { name: me.user.fullName.split(' ')[0] })} description={me.school.name} />
       {can(me, 'dashboard:read') ? <><ManagementOverview /><ManagementPortalSummary /></> : feeDesk ? <FeeDeskDashboard /> : me.staffId && me.teaching ? <TeacherDashboard /> : me.user.userType !== 'STAFF' ? <StudentDashboard /> : (
         <Card><CardContent className="p-6 text-sm text-muted-foreground">Your modules will appear here as they are enabled for your role.</CardContent></Card>
       )}

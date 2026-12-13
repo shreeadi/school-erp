@@ -1,43 +1,63 @@
 'use client';
 
-import { Award, BookOpen, ChartColumn, Lightbulb, Sparkles, Briefcase, Bus, ClipboardList, IndianRupee, Library, CalendarClock, CalendarX2, ClipboardCheck, FileText, FolderOpen, GraduationCap, LayoutDashboard, LogOut, Megaphone, Menu, NotebookPen, ShieldCheck, Users, UserSquare2, X } from 'lucide-react';
+import { Award, Bell, BookOpen, ChartColumn, Lightbulb, Sparkles, Briefcase, Bus, ClipboardList, IndianRupee, Library, CalendarClock, CalendarX2, ClipboardCheck, FileText, FolderOpen, GraduationCap, LayoutDashboard, LogOut, Megaphone, Menu, NotebookPen, ShieldCheck, UserSquare2, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { cn, titleCase } from '@/lib/utils';
+import { LanguageSelect, useT } from './i18n';
 import { can, useSession } from './session';
+
+/** Unread notifications for the bell, refreshed every minute and on navigation. */
+function useUnread(pathname: string) {
+  const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    let live = true;
+    const load = () => api<{ unread: number }>('/notifications/unread-count').then((r) => { if (live) setUnread(r.unread); }).catch(() => undefined);
+    void load();
+    const id = window.setInterval(load, 60_000);
+    window.addEventListener('notifications:changed', load);
+    return () => { live = false; window.clearInterval(id); window.removeEventListener('notifications:changed', load); };
+  }, [pathname]);
+  return unread;
+}
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const me = useSession();
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const { t } = useT();
+  const unread = useUnread(pathname);
 
   const family = me.user.userType !== 'STAFF';
   const nav = [
-    { href: '/dashboard', label: 'Overview', icon: LayoutDashboard, show: true },
-    { href: '/timetable', label: 'Timetable', icon: CalendarClock, show: can(me, 'timetable:read') },
-    { href: '/attendance', label: 'Attendance', icon: ClipboardCheck, show: can(me, 'attendance:read') },
-    { href: '/homework', label: 'Homework', icon: NotebookPen, show: can(me, 'homework:read') },
-    { href: '/materials', label: 'Notes & materials', icon: FolderOpen, show: can(me, 'materials:read') },
-    { href: '/assistant', label: 'Study assistant', icon: Sparkles, show: can(me, 'ai.assistant:use') },
-    { href: '/exams', label: family ? 'Exam schedule' : 'Exams & marks', icon: FileText, show: can(me, 'exams:read') },
-    { href: '/results', label: family ? 'Results & report card' : 'Class results', icon: Award, show: can(me, 'exams:read') && (family || Boolean(me.teaching) || can(me, 'exams:read', 'ALL')) },
-    { href: '/fees', label: family ? 'Fees & receipts' : 'Fees', icon: IndianRupee, show: can(me, 'fees:read') && (family || can(me, 'fees:read', 'ALL')) },
-    { href: '/announcements', label: 'Notices & events', icon: Megaphone, show: can(me, 'announcements:read') },
-    { href: '/insights', label: 'Class insights', icon: Lightbulb, show: can(me, 'ai.insights:read') && me.user.userType === 'STAFF' },
-    { href: '/leave', label: family ? 'Leave applications' : 'Student leave', icon: CalendarX2, show: can(me, 'student_leave:read') },
-    { href: '/library', label: 'Library', icon: Library, show: can(me, 'library:read') || can(me, 'library:manage') },
-    { href: '/transport', label: family ? 'School bus' : 'Transport', icon: Bus, show: can(me, 'transport:read') },
-    { href: '/hr', label: can(me, 'hr.leave:approve', 'ALL') ? 'HR: leave & attendance' : 'My leave', icon: Briefcase, show: me.user.userType === 'STAFF' && (can(me, 'hr.leave:apply') || can(me, 'hr.leave:read', 'ALL')) },
-    { href: '/analytics', label: 'School analytics', icon: ChartColumn, show: can(me, 'ai.analytics:read', 'ALL') || can(me, 'ai:manage', 'ALL') },
-    { href: '/admissions', label: 'Admissions', icon: ClipboardList, show: can(me, 'admissions:read', 'ALL') },
-    { href: '/students', label: me.user.userType === 'GUARDIAN' ? 'My children' : me.user.userType === 'STUDENT' ? 'My profile' : 'Students', icon: GraduationCap, show: can(me, 'students:read') },
-    { href: '/staff', label: 'Staff', icon: UserSquare2, show: can(me, 'staff:read') && me.user.userType === 'STAFF' },
-    { href: '/academics', label: 'Academic setup', icon: BookOpen, show: can(me, 'academics:read') && me.user.userType === 'STAFF' },
-    { href: '/roles', label: 'Roles & access', icon: ShieldCheck, show: can(me, 'roles:read') },
+    { href: '/dashboard', label: t('nav.overview'), icon: LayoutDashboard, show: true },
+    { href: '/notifications', label: t('nav.notifications'), icon: Bell, show: true, badge: unread },
+    { href: '/timetable', label: t('nav.timetable'), icon: CalendarClock, show: can(me, 'timetable:read') },
+    { href: '/attendance', label: t('nav.attendance'), icon: ClipboardCheck, show: can(me, 'attendance:read') },
+    { href: '/homework', label: t('nav.homework'), icon: NotebookPen, show: can(me, 'homework:read') },
+    { href: '/materials', label: t('nav.materials'), icon: FolderOpen, show: can(me, 'materials:read') },
+    { href: '/assistant', label: t('nav.assistant'), icon: Sparkles, show: can(me, 'ai.assistant:use') },
+    { href: '/exams', label: family ? t('nav.examSchedule') : t('nav.examsMarks'), icon: FileText, show: can(me, 'exams:read') },
+    { href: '/results', label: family ? t('nav.resultsFamily') : t('nav.resultsStaff'), icon: Award, show: can(me, 'exams:read') && (family || Boolean(me.teaching) || can(me, 'exams:read', 'ALL')) },
+    { href: '/fees', label: family ? t('nav.feesFamily') : t('nav.fees'), icon: IndianRupee, show: can(me, 'fees:read') && (family || can(me, 'fees:read', 'ALL')) },
+    { href: '/announcements', label: t('nav.notices'), icon: Megaphone, show: can(me, 'announcements:read') },
+    { href: '/insights', label: t('nav.insights'), icon: Lightbulb, show: can(me, 'ai.insights:read') && me.user.userType === 'STAFF' },
+    { href: '/leave', label: family ? t('nav.leaveFamily') : t('nav.leaveStaff'), icon: CalendarX2, show: can(me, 'student_leave:read') },
+    { href: '/library', label: t('nav.library'), icon: Library, show: can(me, 'library:read') || can(me, 'library:manage') },
+    { href: '/transport', label: family ? t('nav.bus') : t('nav.transport'), icon: Bus, show: can(me, 'transport:read') },
+    { href: '/hr', label: can(me, 'hr.leave:approve', 'ALL') ? t('nav.hr') : t('nav.myLeave'), icon: Briefcase, show: me.user.userType === 'STAFF' && (can(me, 'hr.leave:apply') || can(me, 'hr.leave:read', 'ALL')) },
+    { href: '/analytics', label: t('nav.analytics'), icon: ChartColumn, show: can(me, 'ai.analytics:read', 'ALL') || can(me, 'ai:manage', 'ALL') },
+    { href: '/admissions', label: t('nav.admissions'), icon: ClipboardList, show: can(me, 'admissions:read', 'ALL') },
+    { href: '/students', label: me.user.userType === 'GUARDIAN' ? t('nav.myChildren') : me.user.userType === 'STUDENT' ? t('nav.myProfile') : t('nav.students'), icon: GraduationCap, show: can(me, 'students:read') },
+    { href: '/staff', label: t('nav.staff'), icon: UserSquare2, show: can(me, 'staff:read') && me.user.userType === 'STAFF' },
+    { href: '/academics', label: t('nav.academics'), icon: BookOpen, show: can(me, 'academics:read') && me.user.userType === 'STAFF' },
+    { href: '/roles', label: t('nav.roles'), icon: ShieldCheck, show: can(me, 'roles:read') },
   ].filter((n) => n.show);
+
+  const saveLocale = (l: string) => { void api('/notifications/preferences', { method: 'PUT', json: { locale: l } }).catch(() => undefined); };
 
   async function logout() {
     await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
@@ -57,6 +77,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Link key={n.href} href={n.href} onClick={() => setOpen(false)}
           className={cn('flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors', pathname.startsWith(n.href) ? 'bg-white font-medium text-indigo-700 shadow-sm' : 'text-indigo-100/90 hover:bg-white/10 hover:text-white')}>
           <n.icon className={cn('h-4 w-4', !pathname.startsWith(n.href) && 'text-indigo-300')} />{n.label}
+          {'badge' in n && n.badge ? <span className="ml-auto rounded-full bg-amber-300 px-1.5 text-xs font-semibold tabular-nums text-indigo-950" aria-label={t('shell.unread', { count: n.badge })}>{n.badge > 99 ? '99+' : n.badge}</span> : null}
         </Link>
       ))}
       <div className="mt-auto border-t border-white/15 pt-3">
@@ -64,7 +85,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="font-medium text-white">{me.user.fullName}</div>
           <div className="truncate text-xs text-indigo-200">{me.roles.map(titleCase).join(', ') || titleCase(me.user.userType)}</div>
         </div>
-        <button onClick={logout} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-indigo-100/90 hover:bg-white/10 hover:text-white"><LogOut className="h-4 w-4" />Sign out</button>
+        <LanguageSelect tone="dark" className="px-3 pb-2" onPick={saveLocale} />
+        <button onClick={logout} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-indigo-100/90 hover:bg-white/10 hover:text-white"><LogOut className="h-4 w-4" />{t('shell.signOut')}</button>
       </div>
     </nav>
   );
@@ -80,9 +102,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="app-sidebar flex h-14 items-center gap-3 px-4 text-white md:hidden">
-          <button aria-label={open ? 'Close menu' : 'Open menu'} onClick={() => setOpen(!open)}>{open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
-          <span className="font-semibold">{me.school.name}</span>
-          <Users className="ml-auto h-4 w-4 text-indigo-200" />
+          <button aria-label={open ? t('shell.closeMenu') : t('shell.openMenu')} onClick={() => setOpen(!open)}>{open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
+          <span className="truncate font-semibold">{me.school.name}</span>
+          <Link href="/notifications" className="relative ml-auto" aria-label={`${t('nav.notifications')}${unread ? ` (${t('shell.unread', { count: unread })})` : ''}`}>
+            <Bell className="h-5 w-5 text-indigo-100" />
+            {unread > 0 && <span className="absolute -right-1.5 -top-1.5 rounded-full bg-amber-300 px-1 text-[10px] font-semibold text-indigo-950">{unread > 99 ? '99+' : unread}</span>}
+          </Link>
         </header>
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-8">{children}</main>
       </div>
