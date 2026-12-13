@@ -4,10 +4,12 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { CurrentSchoolActor, RequirePermissions } from '../../common/decorators.js';
 import { paged } from '../../common/pagination.js';
 import type { SchoolActor } from '../../common/request-context.js';
+import { dateOnly } from '../../common/dates.js';
 import { TenantDb, type Tx } from '../../prisma/tenant-db.service.js';
 import { AccessScopeService } from '../access/access-scope.service.js';
 import { SchoolSettingsService } from '../access/school-settings.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { attachFiles } from '../storage/attach.js';
 import { StorageService } from '../storage/storage.service.js';
 import { FILE_SELECT } from '../storage/files.controller.js';
@@ -37,6 +39,7 @@ export class HomeworkController {
     private readonly settings: SchoolSettingsService,
     private readonly audit: AuditService,
     private readonly storage: StorageService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   @Get()
@@ -139,6 +142,12 @@ export class HomeworkController {
       });
       await attachFiles(tx, a.userId, dto.fileIds, { homeworkId: hw.id });
       await this.audit.record(tx, { schoolId: a.schoolId, action: 'homework.created', entityType: 'homework', entityId: hw.id, metadata: { sectionId: dto.sectionId, subjectId: dto.subjectId } });
+      const subject = await tx.subject.findUniqueOrThrow({ where: { id: dto.subjectId }, select: { name: true } });
+      const family = await this.notifications.familyUsers(tx, { sectionIds: [dto.sectionId], students: true, guardians: true });
+      await this.notifications.notify(tx, a.schoolId, {
+        userIds: family.map((f) => f.userId), template: 'homework.assigned', link: '/homework', dedupeKey: `homework:${hw.id}`,
+        params: { subject: subject.name, title: dto.title, due: dateOnly(new Intl.DateTimeFormat('en-CA', { timeZone: (await this.settings.get(a.schoolId)).timezone }).format(due)) },
+      });
       return tx.homework.findUniqueOrThrow({ where: { id: hw.id }, select: HOMEWORK_SELECT });
     });
   }

@@ -8,6 +8,7 @@ import type { SchoolActor } from '../../common/request-context.js';
 import { TenantDb, type Tx } from '../../prisma/tenant-db.service.js';
 import { AccessScopeService } from '../access/access-scope.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { CreateExamDto, ExamQueryDto, MarksQueryDto, PublishDto, SaveMarksDto, SavePapersDto, UpdateExamDto } from './dto.js';
 
 const PAPER_SELECT = {
@@ -19,7 +20,7 @@ const PAPER_SELECT = {
 @ApiCookieAuth()
 @Controller('exams')
 export class ExamsController {
-  constructor(private readonly db: TenantDb, private readonly scope: AccessScopeService, private readonly audit: AuditService) {}
+  constructor(private readonly db: TenantDb, private readonly scope: AccessScopeService, private readonly audit: AuditService, private readonly notifications: NotificationsService) {}
 
   /** Students and parents see an exam once its schedule is published, and only their own classes' papers. */
   private async familyGrades(tx: Tx, a: SchoolActor, studentId?: string): Promise<string[] | null> {
@@ -258,6 +259,11 @@ export class ExamsController {
       if (p.complete < p.total && !dto.force) throw new ConflictException(`Marks are missing for ${p.total - p.complete} of ${p.total} class-subject sheets. Publish with force to go ahead.`);
       const exam = await tx.exam.update({ where: { id }, data: { resultsPublishedAt: new Date(), schedulePublished: true } });
       await this.audit.record(tx, { schoolId: a.schoolId, action: 'exam.results_published', entityType: 'exam', entityId: id, metadata: { incompleteSheets: p.total - p.complete } });
+      // Every student who sat a paper in this exam, and their parents.
+      const students = await tx.examMark.findMany({ where: { paper: { examId: id } }, distinct: ['studentId'], select: { studentId: true } });
+      await this.notifications.notifyFamilies(tx, a.schoolId, students.map((s) => s.studentId), {
+        template: 'results.published', students: true, params: { exam: exam.name }, link: '/results', dedupe: (sid) => `results:${id}:${sid}`,
+      });
       return exam;
     });
   }

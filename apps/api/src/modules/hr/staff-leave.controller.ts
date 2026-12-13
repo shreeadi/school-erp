@@ -9,6 +9,7 @@ import { TenantDb, type Tx } from '../../prisma/tenant-db.service.js';
 import { AccessScopeService } from '../access/access-scope.service.js';
 import { SchoolSettingsService } from '../access/school-settings.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { ApplyStaffLeaveDto, BalanceQueryDto, CreateLeaveTypeDto, ReviewStaffLeaveDto, StaffLeaveQueryDto, UpdateLeaveTypeDto } from './dto.js';
 import { leaveDays, remaining } from './hr-math.js';
 
@@ -30,7 +31,7 @@ type LeaveRow = Prisma.StaffLeaveRequestGetPayload<{ select: typeof LEAVE_SELECT
 @ApiCookieAuth()
 @Controller('hr')
 export class StaffLeaveController {
-  constructor(private readonly db: TenantDb, private readonly scope: AccessScopeService, private readonly settings: SchoolSettingsService, private readonly audit: AuditService) {}
+  constructor(private readonly db: TenantDb, private readonly scope: AccessScopeService, private readonly settings: SchoolSettingsService, private readonly audit: AuditService, private readonly notifications: NotificationsService) {}
 
   // ───────── Leave types ─────────
   @Get('leave-types')
@@ -161,6 +162,11 @@ export class StaffLeaveController {
         });
       }
       await this.audit.record(tx, { schoolId: a.schoolId, action: `hr.leave_${dto.decision.toLowerCase()}`, entityType: 'staff_leave', entityId: id });
+      const staff = await tx.staffProfile.findUniqueOrThrow({ where: { id: row.staffId }, select: { userId: true } });
+      await this.notifications.notify(tx, a.schoolId, {
+        userIds: [staff.userId], template: dto.decision === 'APPROVED' ? 'leave.staff_approved' : 'leave.staff_rejected',
+        params: { type: row.leaveType.name, from: row.fromDate, to: row.toDate, note: dto.note ?? '' }, link: '/hr', dedupeKey: `staff-leave:${id}`,
+      });
       return this.present(a, updated, await this.settings.today(a.schoolId));
     });
   }

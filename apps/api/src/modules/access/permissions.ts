@@ -80,6 +80,9 @@ export const PERMISSIONS = {
   'ai.insights:read': 'See which students need attention, from attendance, marks and homework',
   'ai.analytics:read': 'See school analytics and the AI briefing',
   'ai:manage': 'Turn AI features on or off and index study materials',
+
+  // Notifications (phase 6). Every user reads their own inbox without a permission.
+  'notifications:manage': 'Choose notification channels, see the delivery log and send reminders',
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;

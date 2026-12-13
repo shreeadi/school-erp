@@ -116,6 +116,10 @@ model School {
   aiConversations       AiConversation[]
   aiMessages            AiMessage[]
 
+  notifications           Notification[]
+  notificationDeliveries  NotificationDelivery[]
+  notificationPreferences NotificationPreference[]
+
   @@map("schools")
 }
 
@@ -177,6 +181,8 @@ model User {
   failedLoginCount Int        @default(0) @map("failed_login_count")
   lockedUntil      DateTime?  @map("locked_until") @db.Timestamptz
   lastLoginAt      DateTime?  @map("last_login_at") @db.Timestamptz
+  // Interface and message language (en, hi, ta, kn, mr). NULL follows the school's language.
+  locale           String?
   createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz
   updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -201,6 +207,9 @@ model User {
   libraryLoansReturned  LibraryLoan[]       @relation("LibraryLoanReturnedBy")
 
   aiConversations    AiConversation[]
+
+  notifications          Notification[]
+  notificationPreference NotificationPreference?
 
   @@unique([schoolId, email])
   @@unique([id, schoolId])
@@ -1791,4 +1800,90 @@ model AiMessage {
   @@index([conversationId, createdAt])
   @@index([schoolId, userId, role, createdAt])
   @@map("ai_messages")
+}
+
+// ════════════════════════════════════════════════════════════════════════
+// Phase 6: notifications (in-app inbox, email, SMS, WhatsApp)
+// ════════════════════════════════════════════════════════════════════════
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  WHATSAPP
+}
+
+enum NotificationDeliveryStatus {
+  QUEUED // waiting for the dispatcher
+  SENDING // claimed by a dispatcher
+  SENT
+  FAILED // gave up after the last attempt
+  SKIPPED // nothing to send to (no address, no provider)
+}
+
+// One message in a user's in-app inbox. Written in the same transaction as the
+// event that caused it, so an event and its notification commit together.
+model Notification {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId  String    @map("school_id") @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  // ANNOUNCEMENT, ATTENDANCE, HOMEWORK, RESULTS, LEAVE, FEES, LIBRARY, PAYROLL, SYSTEM
+  category  String
+  title     String
+  body      String
+  // A path in the web app, e.g. "/fees".
+  link      String?
+  // Stops the same event notifying a user twice (e.g. "absent:<student>:<date>").
+  dedupeKey String?   @map("dedupe_key")
+  readAt    DateTime? @map("read_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  school     School                 @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user       User                   @relation(fields: [userId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  deliveries NotificationDelivery[]
+
+  @@unique([userId, dedupeKey])
+  @@unique([id, schoolId])
+  @@index([schoolId, userId, createdAt])
+  @@map("notifications")
+}
+
+// An outbound copy of a notification on one channel (the outbox the dispatcher sends from).
+model NotificationDelivery {
+  id                String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId          String                     @map("school_id") @db.Uuid
+  notificationId    String                     @map("notification_id") @db.Uuid
+  channel           NotificationChannel
+  recipient         String // email address or E.164 phone number
+  status            NotificationDeliveryStatus @default(QUEUED)
+  provider          String?
+  providerMessageId String?                    @map("provider_message_id")
+  error             String?
+  attempts          Int                        @default(0)
+  nextAttemptAt     DateTime                   @default(now()) @map("next_attempt_at") @db.Timestamptz
+  sentAt            DateTime?                  @map("sent_at") @db.Timestamptz
+  createdAt         DateTime                   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime                   @updatedAt @map("updated_at") @db.Timestamptz
+
+  school       School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  notification Notification @relation(fields: [notificationId, schoolId], references: [id, schoolId], onDelete: Cascade)
+
+  @@index([schoolId, status, nextAttemptAt])
+  @@index([schoolId, createdAt])
+  @@map("notification_deliveries")
+}
+
+// Channels a user has turned off, per category ("ATTENDANCE:SMS"). The in-app inbox cannot be turned off.
+model NotificationPreference {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId  String   @map("school_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  optOut    String[] @default([]) @map("opt_out")
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId, schoolId], references: [id, schoolId], onDelete: Cascade)
+
+  @@unique([userId])
+  @@unique([userId, schoolId])
+  @@map("notification_preferences")
 }

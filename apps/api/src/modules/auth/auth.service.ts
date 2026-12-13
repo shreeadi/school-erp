@@ -95,8 +95,9 @@ export class AuthService {
           headOf,
         };
       }
+      const self = await tx.user.findUnique({ where: { id: actor.userId }, select: { locale: true } });
       return {
-        user: { id: actor.userId, email: actor.email, fullName: actor.fullName, userType: actor.userType },
+        user: { id: actor.userId, email: actor.email, fullName: actor.fullName, userType: actor.userType, locale: self?.locale ?? null },
         school,
         roles: actor.roles,
         permissions: Object.fromEntries([...actor.permissions].map(([p, s]) => [p, [...s]])),

@@ -18,6 +18,7 @@ import { AdmissionsModule } from './modules/admissions/admissions.module.js';
 import { HrModule } from './modules/hr/hr.module.js';
 import { LibraryModule } from './modules/library/library.module.js';
 import { TransportModule } from './modules/transport/transport.module.js';
+import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { HealthController } from './modules/health/health.controller.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
 import { PeopleModule } from './modules/people/people.module.js';
@@ -37,6 +38,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     PrismaModule,
     AuditModule,
     AccessModule,
+    NotificationsModule,
     AuthModule,
     PlatformModule,
     SchoolModule,

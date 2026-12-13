@@ -38,6 +38,18 @@ export interface AppConfig {
   aiServiceToken: string;
   storage: StorageConfig;
   razorpay: RazorpayConfig;
+  notifications: NotificationsConfig;
+}
+
+export type ChannelDriver = 'none' | 'log' | 'smtp' | 'twilio' | 'meta';
+
+export interface NotificationsConfig {
+  /** Public address of the web app, for links in emails and messages. */
+  appUrl: string;
+  email: { driver: 'none' | 'log' | 'smtp'; from: string; smtp: { host: string; port: number; secure: boolean; user?: string; password?: string } };
+  sms: { driver: 'none' | 'log' | 'twilio' };
+  whatsapp: { driver: 'none' | 'log' | 'twilio' | 'meta'; phoneNumberId: string; accessToken: string; template: string; templateLanguage: string; apiUrl: string };
+  twilio: { accountSid: string; authToken: string; smsFrom: string; whatsappFrom: string; apiUrl: string };
 }
 
 export interface RazorpayConfig {
@@ -62,6 +74,59 @@ export interface StorageConfig {
 }
 
 let cached: AppConfig | undefined;
+
+function driver<T extends string>(name: string, allowed: readonly T[], fallback: T): T {
+  const raw = (process.env[name] ?? '').trim().toLowerCase();
+  if (!raw) return fallback;
+  if (!(allowed as readonly string[]).includes(raw)) throw new Error(`${name} must be one of ${allowed.join(', ')}`);
+  return raw as T;
+}
+
+/**
+ * Outbound channels. Outside production a missing driver means "log" (messages
+ * are written to the API log and marked sent), so the whole flow can be tried
+ * without accounts. In production a missing driver means "none" (not sent).
+ */
+function notificationsConfig(isProduction: boolean): NotificationsConfig {
+  const fallback = isProduction ? 'none' : 'log';
+  const cfg: NotificationsConfig = {
+    appUrl: (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, ''),
+    email: {
+      driver: driver('EMAIL_DRIVER', ['none', 'log', 'smtp'] as const, fallback),
+      from: process.env.EMAIL_FROM || 'School ERP <no-reply@school-erp.local>',
+      smtp: {
+        host: process.env.SMTP_HOST ?? '',
+        port: int('SMTP_PORT', 587),
+        secure: process.env.SMTP_SECURE === 'true',
+        user: process.env.SMTP_USER || undefined,
+        password: process.env.SMTP_PASSWORD || undefined,
+      },
+    },
+    sms: { driver: driver('SMS_DRIVER', ['none', 'log', 'twilio'] as const, fallback) },
+    whatsapp: {
+      driver: driver('WHATSAPP_DRIVER', ['none', 'log', 'twilio', 'meta'] as const, fallback),
+      phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID ?? '',
+      accessToken: process.env.WHATSAPP_ACCESS_TOKEN ?? '',
+      template: process.env.WHATSAPP_TEMPLATE ?? '',
+      templateLanguage: process.env.WHATSAPP_TEMPLATE_LANGUAGE || 'en',
+      apiUrl: (process.env.WHATSAPP_API_URL || 'https://graph.facebook.com/v21.0').replace(/\/$/, ''),
+    },
+    twilio: {
+      accountSid: process.env.TWILIO_ACCOUNT_SID ?? '',
+      authToken: process.env.TWILIO_AUTH_TOKEN ?? '',
+      smsFrom: process.env.TWILIO_SMS_FROM ?? '',
+      whatsappFrom: process.env.TWILIO_WHATSAPP_FROM ?? '',
+      apiUrl: (process.env.TWILIO_API_URL || 'https://api.twilio.com').replace(/\/$/, ''),
+    },
+  };
+  if (cfg.email.driver === 'smtp' && !cfg.email.smtp.host) throw new Error('SMTP_HOST is required when EMAIL_DRIVER=smtp');
+  const twilioUsed = cfg.sms.driver === 'twilio' || cfg.whatsapp.driver === 'twilio';
+  if (twilioUsed && (!cfg.twilio.accountSid || !cfg.twilio.authToken)) throw new Error('TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN are required for the twilio driver');
+  if (cfg.sms.driver === 'twilio' && !cfg.twilio.smsFrom) throw new Error('TWILIO_SMS_FROM is required when SMS_DRIVER=twilio');
+  if (cfg.whatsapp.driver === 'twilio' && !cfg.twilio.whatsappFrom) throw new Error('TWILIO_WHATSAPP_FROM is required when WHATSAPP_DRIVER=twilio');
+  if (cfg.whatsapp.driver === 'meta' && (!cfg.whatsapp.phoneNumberId || !cfg.whatsapp.accessToken)) throw new Error('WHATSAPP_PHONE_NUMBER_ID and WHATSAPP_ACCESS_TOKEN are required when WHATSAPP_DRIVER=meta');
+  return cfg;
+}
 
 export function loadConfig(): AppConfig {
   if (cached) return cached;
@@ -109,6 +174,7 @@ export function loadConfig(): AppConfig {
       webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET ?? '',
       apiUrl: (process.env.RAZORPAY_API_URL || 'https://api.razorpay.com').replace(/\/$/, ''),
     },
+    notifications: notificationsConfig(isProduction),
   };
   if (Boolean(cached.razorpay.keyId) !== Boolean(cached.razorpay.keySecret)) {
     throw new Error('Set both RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET, or neither');

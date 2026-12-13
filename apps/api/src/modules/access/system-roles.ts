@@ -22,7 +22,7 @@ const readAll: Permission[] = [
 const staffSelf: Grant[] = [['hr.leave:apply', 'OWN'], ['hr.leave:read', 'OWN'], ['hr.attendance:read', 'OWN']];
 const staffSelfApply: Grant[] = [['hr.leave:apply', 'OWN']];
 
-// Phase 2, 3, 4 and 5 grants are mirrored in prisma/migrations/20261208030000_portals, 20261213150000_fees, 20261214090000_management and 20261215090000_ai for
+// Phase 2-6 grants are mirrored in prisma/migrations/20261208030000_portals, 20261213150000_fees, 20261214090000_management, 20261215090000_ai and 20261216090000_notifications for
 // schools provisioned before that migration. Keep the two in step.
 
 /**
@@ -47,7 +47,7 @@ export const SYSTEM_ROLES: SystemRoleDefinition[] = [
     description: 'Academic and administrative overview',
     grants: [...readAll, 'audit:read', 'academics:manage', 'assignments:manage', 'exams:publish', 'hr.leave:approve', 'announcements:manage',
       'timetable:manage', 'student_leave:review', 'admissions:manage', ...staffSelfApply,
-      'ai.assistant:use', 'ai.insights:read', 'ai.analytics:read'],
+      'ai.assistant:use', 'ai.insights:read', 'ai.analytics:read', 'notifications:manage'],
   },
   {
     key: 'ACADEMIC_COORDINATOR',

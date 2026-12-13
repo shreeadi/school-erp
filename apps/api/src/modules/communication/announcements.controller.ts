@@ -8,6 +8,7 @@ import { TenantDb, type Tx } from '../../prisma/tenant-db.service.js';
 import { AccessScopeService } from '../access/access-scope.service.js';
 import { SchoolSettingsService } from '../access/school-settings.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { AnnouncementQueryDto, CreateAnnouncementDto } from './dto.js';
 
 const FAMILY_AUDIENCES = ['STUDENTS', 'GUARDIANS', 'STUDENTS_AND_GUARDIANS'] as const;
@@ -21,7 +22,7 @@ export const ANNOUNCEMENT_SELECT = {
 @ApiCookieAuth()
 @Controller('announcements')
 export class AnnouncementsController {
-  constructor(private readonly db: TenantDb, private readonly scope: AccessScopeService, private readonly settings: SchoolSettingsService, private readonly audit: AuditService) {}
+  constructor(private readonly db: TenantDb, private readonly scope: AccessScopeService, private readonly settings: SchoolSettingsService, private readonly audit: AuditService, private readonly notifications: NotificationsService) {}
 
   /**
    * Who sees what: staff see school-wide and staff notices (and their own posts);
@@ -92,8 +93,22 @@ export class AnnouncementsController {
         select: ANNOUNCEMENT_SELECT,
       });
       await this.audit.record(tx, { schoolId: a.schoolId, action: 'announcement.published', entityType: 'announcement', entityId: row.id, metadata: { audience: dto.audience, sectionIds, gradeIds } });
+      await this.notifyAudience(tx, a, { id: row.id, title: dto.title, body: dto.body, audience: dto.audience, gradeIds, sectionIds });
       return row;
     });
+  }
+
+  /** Everyone the notice is addressed to gets it in their inbox (and by email if the school routes notices there). */
+  private async notifyAudience(tx: Tx, a: SchoolActor, n: { id: string; title: string; body: string; audience: string; gradeIds: string[]; sectionIds: string[] }) {
+    const staff = n.audience === 'EVERYONE' || n.audience === 'STAFF';
+    const students = ['EVERYONE', 'STUDENTS', 'STUDENTS_AND_GUARDIANS'].includes(n.audience);
+    const guardians = ['EVERYONE', 'GUARDIANS', 'STUDENTS_AND_GUARDIANS'].includes(n.audience);
+    const userIds = [
+      ...(staff && !n.gradeIds.length && !n.sectionIds.length ? await this.notifications.staffUsers(tx) : []),
+      ...(students || guardians ? (await this.notifications.familyUsers(tx, { gradeIds: n.gradeIds, sectionIds: n.sectionIds, students, guardians })).map((r) => r.userId) : []),
+    ];
+    const body = n.body.length > 300 ? `${n.body.slice(0, 299)}…` : n.body;
+    await this.notifications.notify(tx, a.schoolId, { userIds, template: 'announcement.published', params: { title: n.title, body }, link: '/announcements', dedupeKey: `announcement:${n.id}`, except: a.userId });
   }
 
   @Delete(':id')

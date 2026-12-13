@@ -7,6 +7,7 @@ import { TenantDb } from '../../prisma/tenant-db.service.js';
 import { AccessScopeService } from '../access/access-scope.service.js';
 import { SchoolSettingsService } from '../access/school-settings.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { AttendanceService, tally } from './attendance.service.js';
 import { DateQueryDto, MonthQueryDto, RangeQueryDto, RollQueryDto, SaveRollDto } from './dto.js';
 
@@ -20,6 +21,7 @@ export class AttendanceController {
     private readonly svc: AttendanceService,
     private readonly settings: SchoolSettingsService,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   @Get('my-classes')
@@ -116,6 +118,13 @@ export class AttendanceController {
         schoolId: a.schoolId, action: existing ? 'attendance.corrected' : 'attendance.marked', entityType: 'attendance_session', entityId: session.id,
         metadata: { sectionId: dto.sectionId, date: dto.date, periodId: dto.periodId ?? null, changed: changed.slice(0, 50) },
       });
+      // Tell parents the same day when a child is marked absent (once a day, however many periods).
+      if (isoDate(ctx.date) === isoDate(await this.settings.today(a.schoolId))) {
+        const absent = dto.entries.filter((e) => e.status === 'ABSENT' && before.get(e.studentId) !== 'ABSENT').map((e) => e.studentId);
+        if (absent.length) {
+          await this.notifications.notifyFamilies(tx, a.schoolId, absent, { template: 'attendance.absent', params: { date: ctx.date }, link: '/attendance', dedupe: (id) => `absent:${id}:${dto.date}` });
+        }
+      }
       return { sessionId: session.id, ...tally(dto.entries.map((e) => e.status)) };
     });
   }

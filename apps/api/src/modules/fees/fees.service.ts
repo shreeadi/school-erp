@@ -3,6 +3,7 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import type { FeePaymentMethod } from '../../generated/prisma/enums.js';
 import type { Tx } from '../../prisma/tenant-db.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { applyConcessions, balanceDue, formatInr, lateFeeDue, receiptNumber, statusFor } from './fee-math.js';
 
 export const INVOICE_SELECT = {
@@ -44,7 +45,7 @@ export function presentInvoice(inv: InvoiceRow, today: Date) {
  */
 @Injectable()
 export class FeesService {
-  constructor(private readonly audit: AuditService) {}
+  constructor(private readonly audit: AuditService, private readonly notifications: NotificationsService) {}
 
   private async activeConcessions(tx: Tx, studentIds: string[], academicYearId: string) {
     const rows = await tx.feeConcession.findMany({ where: { studentId: { in: studentIds }, academicYearId, revokedAt: null }, orderBy: { createdAt: 'asc' } });
@@ -169,6 +170,9 @@ export class FeesService {
       schoolId, action: 'fees.payment_received', entityType: 'fee_payment', entityId: payment.id,
       metadata: { invoiceId: inv.id, receipt, amountPaise: p.amountPaise, method: p.method, overpaidPaise: Math.max(0, p.amountPaise - balance) },
       ...(p.collectedById === null ? { actorUserId: null } : {}),
+    });
+    await this.notifications.notifyFamilies(tx, schoolId, [inv.studentId], {
+      template: 'fees.receipt', params: { amount: formatInr(p.amountPaise), invoice: inv.title, receipt }, link: `/fees/receipts/${payment.id}`, dedupe: () => `receipt:${payment.id}`,
     });
     return payment;
   }

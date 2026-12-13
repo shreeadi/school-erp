@@ -8,6 +8,7 @@ import { TenantDb } from '../../prisma/tenant-db.service.js';
 import { AccessScopeService } from '../access/access-scope.service.js';
 import { SchoolSettingsService } from '../access/school-settings.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { ApplyLeaveDto, LeaveQueryDto, ReviewLeaveDto } from './dto.js';
 
 const LEAVE_SELECT = {
@@ -26,7 +27,7 @@ const LEAVE_SELECT = {
 @ApiCookieAuth()
 @Controller('student-leave')
 export class StudentLeaveController {
-  constructor(private readonly db: TenantDb, private readonly scope: AccessScopeService, private readonly settings: SchoolSettingsService, private readonly audit: AuditService) {}
+  constructor(private readonly db: TenantDb, private readonly scope: AccessScopeService, private readonly settings: SchoolSettingsService, private readonly audit: AuditService, private readonly notifications: NotificationsService) {}
 
   @Get()
   @RequirePermissions('student_leave:read')
@@ -87,6 +88,10 @@ export class StudentLeaveController {
         where: { id }, data: { status: dto.decision, reviewNote: dto.note ?? null, reviewedById: a.userId, reviewedAt: new Date() }, select: LEAVE_SELECT,
       });
       await this.audit.record(tx, { schoolId: a.schoolId, action: `student_leave.${dto.decision.toLowerCase()}`, entityType: 'student_leave', entityId: id });
+      await this.notifications.notifyFamilies(tx, a.schoolId, [row.studentId], {
+        template: dto.decision === 'APPROVED' ? 'leave.student_approved' : 'leave.student_rejected',
+        params: { from: row.fromDate, to: row.toDate, note: dto.note ?? '' }, link: '/leave', dedupe: () => `student-leave:${id}`, except: a.userId,
+      });
       return updated;
     });
   }
