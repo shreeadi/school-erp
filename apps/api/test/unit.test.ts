@@ -257,3 +257,71 @@ describe('Razorpay signatures', async () => {
     assert.equal(hmacHexMatches('', 'order_1|pay_1', sig('', 'order_1|pay_1')), false, 'an unset secret never verifies');
   });
 });
+
+describe('staff leave arithmetic', async () => {
+  const { leaveDays, remaining, workingDaysBetween } = await import('../src/modules/hr/hr-math.js');
+  const { dateOnly } = await import('../src/common/dates.js');
+  const MON_SAT = [1, 2, 3, 4, 5, 6];
+
+  it('counts only working days, both ends included', () => {
+    // 2026-12-12 is a Saturday, 2026-12-13 a Sunday, 2026-12-14 a Monday.
+    assert.equal(workingDaysBetween(dateOnly('2026-12-12'), dateOnly('2026-12-14'), MON_SAT), 2);
+    assert.equal(workingDaysBetween(dateOnly('2026-12-12'), dateOnly('2026-12-14'), [1, 2, 3, 4, 5]), 1);
+    assert.equal(workingDaysBetween(dateOnly('2026-12-13'), dateOnly('2026-12-13'), MON_SAT), 0);
+  });
+  it('a half day is half a day, but not on a holiday', () => {
+    assert.equal(leaveDays(dateOnly('2026-12-14'), dateOnly('2026-12-14'), true, MON_SAT), 0.5);
+    assert.equal(leaveDays(dateOnly('2026-12-13'), dateOnly('2026-12-13'), true, MON_SAT), 0);
+  });
+  it('remaining allowance counts pending applications and never goes negative', () => {
+    assert.equal(remaining({ annualDays: 12, approved: 4, pending: 2.5 }), 5.5);
+    assert.equal(remaining({ annualDays: 2, approved: 3, pending: 0 }), 0);
+    assert.equal(remaining({ annualDays: null, approved: 30, pending: 5 }), null);
+  });
+});
+
+describe('library rules', async () => {
+  const { daysOverdue, isValidIsbn, libraryFine, nextAccession } = await import('../src/modules/library/library-math.js');
+  const { dateOnly } = await import('../src/common/dates.js');
+
+  it('fines whole days late at the daily rate, up to the cap', () => {
+    assert.equal(libraryFine(dateOnly('2026-12-10'), dateOnly('2026-12-10'), 200, 20_000), 0, 'due today is not late');
+    assert.equal(libraryFine(dateOnly('2026-12-10'), dateOnly('2026-12-13'), 200, 20_000), 600);
+    assert.equal(libraryFine(dateOnly('2026-01-01'), dateOnly('2026-12-13'), 200, 20_000), 20_000);
+    assert.equal(libraryFine(dateOnly('2026-12-20'), dateOnly('2026-12-13'), 200, 20_000), 0, 'returned early');
+    assert.equal(daysOverdue(dateOnly('2026-12-10'), dateOnly('2026-12-13')), 3);
+  });
+  it('numbers copies after the highest so far', () => {
+    assert.equal(nextAccession(null), 'A00001');
+    assert.equal(nextAccession('A00041'), 'A00042');
+    assert.equal(nextAccession('A99999'), 'A100000');
+  });
+  it('checks ISBN-10 and ISBN-13 check digits', () => {
+    assert.equal(isValidIsbn('978-0-14-303965-5'), true);
+    assert.equal(isValidIsbn('9780143039651'), false);
+    assert.equal(isValidIsbn('0-306-40615-2'), true);
+    assert.equal(isValidIsbn('0-8044-2957-X'), true);
+    assert.equal(isValidIsbn('0-306-40615-3'), false);
+    assert.equal(isValidIsbn('12345'), false);
+  });
+});
+
+describe('admissions pipeline', async () => {
+  const { ageOn, applicationNumber, canMove, NEXT } = await import('../src/modules/admissions/admissions-flow.js');
+  const { dateOnly } = await import('../src/common/dates.js');
+
+  it('moves forward only, and closed applications stay closed', () => {
+    assert.equal(canMove('ENQUIRY', 'APPLIED'), true);
+    assert.equal(canMove('ENQUIRY', 'OFFERED'), false, 'no offer without an application');
+    assert.equal(canMove('INTERVIEW', 'INTERVIEW'), true, 'an interview can be rescheduled');
+    assert.equal(canMove('OFFERED', 'ADMITTED'), false, 'admission goes through the admit action');
+    for (const closed of ['ADMITTED', 'REJECTED', 'WITHDRAWN'] as const) assert.deepEqual(NEXT[closed], []);
+  });
+  it('works out age on the first day of the year', () => {
+    assert.equal(ageOn(dateOnly('2016-04-01'), dateOnly('2026-04-01')), 10);
+    assert.equal(ageOn(dateOnly('2016-04-02'), dateOnly('2026-04-01')), 9, 'birthday the day after');
+  });
+  it('numbers applications per year', () => {
+    assert.equal(applicationNumber(2026, 7), 'ADM-2026-0007');
+  });
+});

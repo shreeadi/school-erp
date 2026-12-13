@@ -78,8 +78,17 @@ The API signs `{schoolId, userId, roles, exp}` with HMAC-SHA256 using the `AI_SE
 - **Razorpay.** The order is created outside the database transaction, then a `CREATED` payment row stores the order id. Completion is idempotent: by Checkout signature (`HMAC(order_id|payment_id, key secret)`) or by webhook (`HMAC(raw body, webhook secret)`). The webhook has no session, so the school is found with the `SECURITY DEFINER` function `fees_resolve_gateway_order`, which returns only the school id of a known order; the tenant is never taken from the payload. Refunds call the gateway first and change nothing locally if it fails.
 - **Access.** `fees:read` ALL for the office, LINKED for parents (`fees:pay` LINKED lets them pay). Students and teachers see no fees. All nine fee tables have forced RLS.
 
+## Management modules (phase 4)
+
+- **Staff leave** counts working days (`settings.workingDays`) when applying and stores the count, so a later change of working days does not change past applications. Applications are serialised per staff member with an advisory lock, so two at once cannot both pass the overlap and allowance checks. Balances are per current academic year.
+- **Library.** Issuing locks the copy row (`FOR UPDATE`) and a partial unique index allows one open loan per copy. The fine is worked out on read while a loan is open and fixed on return. Accession numbers are serialised per school with an advisory lock.
+- **Transport.** Giving a seat locks the route row so concurrent requests cannot pass capacity. One seat per student and academic year (`unique(student, year)`); a stop is tied to its route by a composite foreign key, so a seat cannot point at another route's stop.
+- **Admissions.** The public form has no session: the school comes from its code (the `schools` table is not tenant data), the work then runs strictly under that school's tenant, and every id in the body is checked inside that tenant, so a class of another school is a 404. Admitting reuses `StudentsService.admit`.
+- **Access.** New permissions: `hr.leave:apply`, `hr.attendance:read|mark`, `library:read`, `transport:read`, `admissions:read|manage`. Staff roles get their own leave and attendance (OWN); families get `library:read` and `transport:read` (LINKED or OWN); teachers see transport for their classes (ASSIGNED). The phase 4 migration grants the same to existing schools, and a test compares the two. All eleven tables have forced RLS.
+- **Razorpay webhooks** find the school through `fee_gateway_orders`, a narrow order-to-school table that is RLS-enabled but not forced and closed to the runtime role, kept by a trigger. Reading `fee_payments` directly only worked when the schema owner was a superuser.
+
 ## Next phases
 
-1. Management modules: HR and leave, library, transport, admissions, events.
-2. AI layer: document ingestion into pgvector, the study assistant, teacher insights and management analytics.
-3. Notifications (email, SMS, WhatsApp) through BullMQ, and multilingual UI.
+1. AI layer: document ingestion into pgvector, the study assistant, teacher insights and management analytics.
+2. Notifications (email, SMS, WhatsApp) through BullMQ, and multilingual UI.
+3. Payroll on top of staff attendance and leave, transport fees in the fee structures, and library fines collected through the fee desk.

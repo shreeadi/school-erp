@@ -1,6 +1,6 @@
 'use client';
 
-import { Award, BookOpen, IndianRupee, CalendarClock, CalendarX2, ClipboardCheck, FileText, FolderOpen, GraduationCap, LayoutDashboard, LogOut, Megaphone, Menu, NotebookPen, ShieldCheck, Users, UserSquare2, X } from 'lucide-react';
+import { Award, BookOpen, Briefcase, Bus, ClipboardList, IndianRupee, Library, CalendarClock, CalendarX2, ClipboardCheck, FileText, FolderOpen, GraduationCap, LayoutDashboard, LogOut, Megaphone, Menu, NotebookPen, ShieldCheck, Users, UserSquare2, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -26,6 +26,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: '/fees', label: family ? 'Fees & receipts' : 'Fees', icon: IndianRupee, show: can(me, 'fees:read') && (family || can(me, 'fees:read', 'ALL')) },
     { href: '/announcements', label: 'Notices & events', icon: Megaphone, show: can(me, 'announcements:read') },
     { href: '/leave', label: family ? 'Leave applications' : 'Student leave', icon: CalendarX2, show: can(me, 'student_leave:read') },
+    { href: '/library', label: 'Library', icon: Library, show: can(me, 'library:read') || can(me, 'library:manage') },
+    { href: '/transport', label: family ? 'School bus' : 'Transport', icon: Bus, show: can(me, 'transport:read') },
+    { href: '/hr', label: can(me, 'hr.leave:approve', 'ALL') ? 'HR: leave & attendance' : 'My leave', icon: Briefcase, show: me.user.userType === 'STAFF' && (can(me, 'hr.leave:apply') || can(me, 'hr.leave:read', 'ALL')) },
+    { href: '/admissions', label: 'Admissions', icon: ClipboardList, show: can(me, 'admissions:read', 'ALL') },
     { href: '/students', label: me.user.userType === 'GUARDIAN' ? 'My children' : me.user.userType === 'STUDENT' ? 'My profile' : 'Students', icon: GraduationCap, show: can(me, 'students:read') },
     { href: '/staff', label: 'Staff', icon: UserSquare2, show: can(me, 'staff:read') && me.user.userType === 'STAFF' },
     { href: '/academics', label: 'Academic setup', icon: BookOpen, show: can(me, 'academics:read') && me.user.userType === 'STAFF' },

@@ -2,7 +2,7 @@
 
 A multi-tenant, AI-ready school management platform for schools of any board (CBSE, ICSE, State Boards, IB, Cambridge or a custom structure). One deployment serves many schools; each school's data is isolated in the database itself.
 
-This repository holds the **foundation phase** (tenancy, security, the configurable academic structure and core people records) and **phase 2**, the student, teacher and parent portals. Fees (Razorpay) and the AI features are built on top of it in later phases.
+This repository holds the **foundation phase** (tenancy, security, the configurable academic structure and core people records), **phase 2** (student, teacher and parent portals), **phase 3** (fees with Razorpay) and **phase 4** (HR, library, transport and admissions). The AI features come next.
 
 ## What's in the foundation
 
@@ -33,6 +33,20 @@ Every portal feature goes through the same RLS and scoped permissions as the fou
 **Files** are uploaded once, checked by type and content (magic bytes), and attached to homework, submissions or materials. Downloads use short-lived signed links, authorised through the record the file belongs to. Set `STORAGE_DRIVER=local` (default, files under `STORAGE_DIR`) or `s3` with the `S3_*` variables, and set `STORAGE_SIGNING_SECRET` (32+ characters) in production.
 
 **School settings** used by the portals: `attendanceMode` (`DAILY` or `PERIOD`), `attendanceEditWindowDays` (default 3) and `attendanceShortagePercent` (default 75).
+
+## Phase 4: management modules
+
+| Module | Who | What works |
+|---|---|---|
+| **HR: staff leave** | Every staff member; HR and the principal decide | Leave types with a yearly allowance (casual, sick, earned, unpaid…), balances per academic year (pending applications count), applications counted in working days only (half days too), overlap checks, approval or rejection with a note. Nobody decides their own leave. Staff can withdraw an application until the leave starts. |
+| **HR: staff attendance** | HR marks; staff see their own | A daily roll of all staff (present, absent, half day, on leave) that shows approved leave, a monthly report, and each person's own month. Approving leave turns days already marked absent into leave. |
+| **Library** | Librarian; students, parents and teachers read | Catalogue with numbered copies (accession numbers, ISBN check), issue by accession number to a student or staff member, borrowing limits, return, renewals (not when overdue), late fines (₹2 a day, capped at ₹200 a loan, with waivers), lost copies, overdue list and an overview. Families see their children's books and due dates. |
+| **Transport** | Transport manager; parents, students and class teachers read | Vehicles with insurance and fitness expiry alerts, routes with ordered stops and pickup/drop times, one seat per student a year that never exceeds the vehicle's capacity (also under concurrent requests), and a "School bus" page for families with the stop, timings, driver and attendant. Class teachers see which of their students take the bus. |
+| **Admissions** | School office (admin runs it end to end; the principal manages the pipeline) | A public enquiry form per school (`/apply/<SCHOOL CODE>`, off until `onlineAdmissions` is turned on), office applications, a pipeline (enquiry, applied, interview, offered, admitted, rejected, withdrawn) with a history, duplicate detection, and **Admit**, which creates the student, enrollment and guardian. A parent the school already has (same phone) is linked, so siblings share one login. |
+
+School settings used by phase 4: `onlineAdmissions` (true/false) and `library` (`loanDaysStudent`, `loanDaysStaff`, `maxBooksStudent`, `maxBooksStaff`, `maxRenewals`, `finePerDayPaise`, `fineCapPaise`). `PUBLIC_FORM_RATE_LIMIT` (default 5 per minute per IP) limits the public enquiry form.
+
+Demo data: staff leave and three weeks of staff attendance, 36 library titles with loans (some overdue), four bus routes with about a quarter of students, and 21 admission applications. `hr@`, `library@` and `transport@` open their modules with data, `parent@`'s two children ride Route 1 and the Class 9 child has an overdue book, and the GREENWOOD enquiry form is at http://localhost:3000/apply/GREENWOOD.
 
 ## Quick start (Docker)
 
@@ -107,6 +121,11 @@ The API suite checks the guarantees that matter most:
 - Every portal table has forced RLS; the migration's role grants match the code.
 - Attendance, homework, marks, leave, notices, remarks and files respect each role's scope (for example a teacher cannot mark another class, a parent cannot read another child's results, and published marks are locked).
 - Fees: invoicing, concessions, late fees, counter payments (including a concurrent double collection), Razorpay checkout, signature checks, webhooks, failures, refunds and the report, against a local stub of the Razorpay API, so no keys or network are needed.
+- HR: allowances, working-day counting, overlaps, half days, approvals (never your own), leave turning absences into leave, and the staff roll.
+- Library: numbering, limits, a concurrent double issue of one copy, overdue fines, renewals, waivers, lost copies, and families seeing only their own children's loans.
+- Transport: capacity (including two seats given at once on the last place), stops with students, and what parents and class teachers can see.
+- Admissions: the public form (off by default, duplicates, no cross-school classes), the pipeline's allowed moves, admitting, and linking a sibling to the existing parent.
+- CI runs migrations and tests with a schema owner that is not a superuser, as on a managed database, so forced RLS applies to the owner too.
 
 The web app has `pnpm --filter @school-erp/web test` (typecheck plus unit tests for money formatting).
 

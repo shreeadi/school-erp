@@ -51,7 +51,7 @@ jobs:
           pnpm db:migrate
           pnpm build
           pnpm db:seed
-      - name: API tests (tenant isolation, RBAC/ABAC, auth, portals, fees)
+      - name: API tests (tenant isolation, RBAC/ABAC, auth, portals, fees, HR, library, transport, admissions)
         working-directory: apps/api
         run: pnpm test
       - name: Web typecheck, unit tests and build
