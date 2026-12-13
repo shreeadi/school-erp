@@ -15,9 +15,14 @@ const readAll: Permission[] = [
   'staff:read', 'students:read', 'guardians:read', 'attendance:read', 'homework:read',
   'exams:read', 'fees:read', 'hr.leave:read',
   'timetable:read', 'materials:read', 'announcements:read', 'student_leave:read', 'remarks:read',
+  'hr.attendance:read', 'library:read', 'transport:read', 'admissions:read',
 ];
 
-// Phase 2 and 3 grants are mirrored in prisma/migrations/20261208030000_portals and 20261213150000_fees for
+/** Every staff member applies for their own leave and sees their own leave and attendance. */
+const staffSelf: Grant[] = [['hr.leave:apply', 'OWN'], ['hr.leave:read', 'OWN'], ['hr.attendance:read', 'OWN']];
+const staffSelfApply: Grant[] = [['hr.leave:apply', 'OWN']];
+
+// Phase 2, 3 and 4 grants are mirrored in prisma/migrations/20261208030000_portals, 20261213150000_fees and 20261214090000_management for
 // schools provisioned before that migration. Keep the two in step.
 
 /**
@@ -41,7 +46,7 @@ export const SYSTEM_ROLES: SystemRoleDefinition[] = [
     name: 'Principal',
     description: 'Academic and administrative overview',
     grants: [...readAll, 'audit:read', 'academics:manage', 'assignments:manage', 'exams:publish', 'hr.leave:approve', 'announcements:manage',
-      'timetable:manage', 'student_leave:review'],
+      'timetable:manage', 'student_leave:review', 'admissions:manage', ...staffSelfApply],
   },
   {
     key: 'ACADEMIC_COORDINATOR',
@@ -49,38 +54,39 @@ export const SYSTEM_ROLES: SystemRoleDefinition[] = [
     description: 'Curriculum and academic management',
     grants: ['school.settings:read', 'dashboard:read', 'academics:read', 'academics:manage', 'grading:read', 'grading:manage',
       'assignments:manage', 'staff:read', 'students:read', 'guardians:read', 'attendance:read', 'homework:read', 'exams:read',
-      'timetable:read', 'timetable:manage', 'materials:read', 'materials:manage', 'announcements:read', 'remarks:read'],
+      'timetable:read', 'timetable:manage', 'materials:read', 'materials:manage', 'announcements:read', 'remarks:read', ...staffSelf],
   },
   {
     key: 'ACCOUNTANT',
     name: 'Accountant',
     description: 'Fee and financial management',
-    grants: ['school.settings:read', 'academics:read', 'students:read', 'guardians:read', 'fees:read', 'fees:manage', 'fees:collect', 'announcements:read'],
+    grants: ['school.settings:read', 'academics:read', 'students:read', 'guardians:read', 'fees:read', 'fees:manage', 'fees:collect', 'announcements:read', ...staffSelf],
   },
   {
     key: 'HR_MANAGER',
     name: 'HR Manager',
     description: 'Staff and leave management',
-    grants: ['school.settings:read', 'academics:read', 'staff:read', 'staff:manage', 'accounts:manage', 'hr.leave:read', 'hr.leave:approve', 'announcements:read'],
+    grants: ['school.settings:read', 'academics:read', 'staff:read', 'staff:manage', 'accounts:manage', 'hr.leave:read', 'hr.leave:approve',
+      'hr.attendance:read', 'hr.attendance:mark', 'announcements:read', ...staffSelfApply],
   },
   {
     key: 'LIBRARIAN',
     name: 'Librarian',
     description: 'Library management',
-    grants: ['school.settings:read', 'academics:read', 'students:read', 'staff:read', 'library:manage', 'announcements:read'],
+    grants: ['school.settings:read', 'academics:read', 'students:read', 'staff:read', 'library:read', 'library:manage', 'announcements:read', ...staffSelf],
   },
   {
     key: 'TRANSPORT_MANAGER',
     name: 'Transport Manager',
     description: 'Transport operations',
-    grants: ['school.settings:read', 'academics:read', 'students:read', 'guardians:read', 'transport:manage', 'announcements:read'],
+    grants: ['school.settings:read', 'academics:read', 'students:read', 'guardians:read', 'transport:read', 'transport:manage', 'announcements:read', ...staffSelf],
   },
   {
     key: 'EXAMINATION_CONTROLLER',
     name: 'Examination Controller',
     description: 'Examination administration',
     grants: ['school.settings:read', 'academics:read', 'grading:read', 'grading:manage', 'students:read',
-      'exams:read', 'exams:manage', 'exams:enter_marks', 'exams:publish', 'announcements:read', 'timetable:read'],
+      'exams:read', 'exams:manage', 'exams:enter_marks', 'exams:publish', 'announcements:read', 'timetable:read', ...staffSelf],
   },
   {
     key: 'TEACHER',
@@ -94,7 +100,8 @@ export const SYSTEM_ROLES: SystemRoleDefinition[] = [
       'timetable:read', 'announcements:read', ['announcements:manage', 'ASSIGNED'],
       ['materials:read', 'ASSIGNED'], ['materials:manage', 'ASSIGNED'],
       ['student_leave:read', 'ASSIGNED'], ['student_leave:review', 'ASSIGNED'],
-      ['remarks:read', 'ASSIGNED'], ['remarks:manage', 'ASSIGNED']],
+      ['remarks:read', 'ASSIGNED'], ['remarks:manage', 'ASSIGNED'],
+      ...staffSelf, ['library:read', 'OWN'], ['transport:read', 'ASSIGNED']],
   },
   {
     key: 'EXAM_COORDINATOR',
@@ -108,7 +115,8 @@ export const SYSTEM_ROLES: SystemRoleDefinition[] = [
     description: 'Own academic records only',
     grants: ['school.settings:read', 'academics:read', 'grading:read', ['students:read', 'OWN'],
       ['attendance:read', 'OWN'], ['homework:read', 'OWN'], ['exams:read', 'OWN'],
-      ['timetable:read', 'OWN'], ['materials:read', 'OWN'], ['homework:submit', 'OWN'], 'announcements:read', ['remarks:read', 'OWN']],
+      ['timetable:read', 'OWN'], ['materials:read', 'OWN'], ['homework:submit', 'OWN'], 'announcements:read', ['remarks:read', 'OWN'],
+      ['library:read', 'OWN'], ['transport:read', 'OWN']],
   },
   {
     key: 'GUARDIAN',
@@ -117,7 +125,8 @@ export const SYSTEM_ROLES: SystemRoleDefinition[] = [
     grants: ['school.settings:read', 'academics:read', 'grading:read', ['students:read', 'LINKED'], ['guardians:read', 'OWN'],
       ['attendance:read', 'LINKED'], ['homework:read', 'LINKED'], ['exams:read', 'LINKED'], ['fees:read', 'LINKED'], ['fees:pay', 'LINKED'],
       ['timetable:read', 'LINKED'], ['materials:read', 'LINKED'], 'announcements:read',
-      ['student_leave:apply', 'LINKED'], ['student_leave:read', 'LINKED'], ['remarks:read', 'LINKED']],
+      ['student_leave:apply', 'LINKED'], ['student_leave:read', 'LINKED'], ['remarks:read', 'LINKED'],
+      ['library:read', 'LINKED'], ['transport:read', 'LINKED']],
   },
 ];
 

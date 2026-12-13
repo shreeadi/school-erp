@@ -14,6 +14,10 @@ import { LearningModule } from './modules/learning/learning.module.js';
 import { PortalModule } from './modules/portal/portal.module.js';
 import { StorageModule } from './modules/storage/storage.module.js';
 import { TimetableModule } from './modules/timetable/timetable.module.js';
+import { AdmissionsModule } from './modules/admissions/admissions.module.js';
+import { HrModule } from './modules/hr/hr.module.js';
+import { LibraryModule } from './modules/library/library.module.js';
+import { TransportModule } from './modules/transport/transport.module.js';
 import { HealthController } from './modules/health/health.controller.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
 import { PeopleModule } from './modules/people/people.module.js';
@@ -46,6 +50,10 @@ import { PrismaModule } from './prisma/prisma.module.js';
     ExamsModule,
     CommunicationModule,
     FeesModule,
+    HrModule,
+    LibraryModule,
+    TransportModule,
+    AdmissionsModule,
     PortalModule,
     AiModule,
     JobsModule.register(),

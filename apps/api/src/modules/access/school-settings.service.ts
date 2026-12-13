@@ -14,6 +14,19 @@ export interface PortalSettings {
   workingDays: number[];
 }
 
+export interface LibrarySettings {
+  loanDaysStudent: number;
+  loanDaysStaff: number;
+  maxBooksStudent: number;
+  maxBooksStaff: number;
+  maxRenewals: number;
+  /** Fine per day late, and the most one loan can be fined, in paise. */
+  finePerDayPaise: number;
+  fineCapPaise: number;
+}
+
+const num = (v: unknown, d: number, min: number, max: number) => (typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? v : d);
+
 /** Per-school settings that the portals need, with safe defaults. */
 @Injectable()
 export class SchoolSettingsService {
@@ -22,7 +35,6 @@ export class SchoolSettingsService {
   async get(schoolId: string): Promise<PortalSettings> {
     const school = await this.prisma.school.findUniqueOrThrow({ where: { id: schoolId }, select: { timezone: true, settings: true } });
     const s = (school.settings ?? {}) as Record<string, unknown>;
-    const num = (v: unknown, d: number, min: number, max: number) => (typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? v : d);
     const days = Array.isArray(s.workingDays) && s.workingDays.every((d) => Number.isInteger(d) && d >= 1 && d <= 7) ? (s.workingDays as number[]) : [1, 2, 3, 4, 5, 6];
     return {
       timezone: school.timezone,
@@ -31,6 +43,27 @@ export class SchoolSettingsService {
       attendanceShortagePercent: num(s.attendanceShortagePercent, 75, 0, 100),
       workingDays: days,
     };
+  }
+
+  /** Library rules (settings.library), with defaults: 14 days for students, 30 for staff, ₹2 a day late, at most ₹200 a loan. */
+  async library(schoolId: string): Promise<LibrarySettings> {
+    const school = await this.prisma.school.findUniqueOrThrow({ where: { id: schoolId }, select: { settings: true } });
+    const l = (((school.settings ?? {}) as Record<string, unknown>).library ?? {}) as Record<string, unknown>;
+    return {
+      loanDaysStudent: num(l.loanDaysStudent, 14, 1, 120),
+      loanDaysStaff: num(l.loanDaysStaff, 30, 1, 365),
+      maxBooksStudent: num(l.maxBooksStudent, 2, 1, 20),
+      maxBooksStaff: num(l.maxBooksStaff, 5, 1, 50),
+      maxRenewals: num(l.maxRenewals, 2, 0, 10),
+      finePerDayPaise: num(l.finePerDayPaise, 200, 0, 100_000),
+      fineCapPaise: num(l.fineCapPaise, 20_000, 0, 10_000_000),
+    };
+  }
+
+  /** Whether parents may send admission enquiries through the public form (settings.onlineAdmissions). */
+  async onlineAdmissions(schoolId: string): Promise<boolean> {
+    const school = await this.prisma.school.findUniqueOrThrow({ where: { id: schoolId }, select: { settings: true } });
+    return ((school.settings ?? {}) as Record<string, unknown>).onlineAdmissions === true;
   }
 
   async today(schoolId: string): Promise<Date> {

@@ -20,6 +20,8 @@ class UpdateSchoolDto {
 const ALLOWED_SETTING_KEYS = new Set([
   'admissionNumberPrefix', 'attendanceMode', 'workingDays', 'periodsPerDay', 'reportCardTemplate', 'promotionPolicy',
   'attendanceEditWindowDays', 'attendanceShortagePercent',
+  // Phase 4: the public admission enquiry form (true/false) and library rules ({ loanDaysStudent, finePerDayPaise, … }).
+  'onlineAdmissions', 'library',
 ]);
 
 @ApiTags('School')

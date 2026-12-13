@@ -18,6 +18,7 @@ const { hashPassword } = await import('../src/modules/auth/crypto.js');
 const { StorageService } = await import('../src/modules/storage/storage.service.js');
 const { seedPortals } = await import('./seed-portals.js');
 const { seedFees } = await import('./seed-fees.js');
+const { seedManagement } = await import('./seed-management.js');
 const { FeesService } = await import('../src/modules/fees/fees.service.js');
 
 type Tx = import('../src/prisma/tenant-db.service.js').Tx;
@@ -81,6 +82,7 @@ async function seedSchool(s: SchoolSeed) {
     console.log(`• ${s.code} already exists, skipping core records`);
     await seedPortalData(s, existing.id, existing.timezone);
     await seedFeeData(s, existing.id, existing.timezone);
+    await seedManagementData(s, existing.id, existing.timezone);
     return;
   }
   faker.seed(s.seed);
@@ -263,6 +265,18 @@ async function seedSchool(s: SchoolSeed) {
   console.log(`✓ ${s.code}: ${counts.students} students, ${counts.staff} staff, ${counts.sections} sections, ${counts.guardians} guardians`);
   await seedPortalData(s, schoolId, school.timezone);
   await seedFeeData(s, schoolId, school.timezone);
+  await seedManagementData(s, schoolId, school.timezone);
+}
+
+/** HR, library, transport and admissions (phase 4). Runs once per school, also for schools seeded before phase 4. */
+async function seedManagementData(s: SchoolSeed, schoolId: string, timezone: string) {
+  if (await db.runFor(schoolId, (tx: Tx) => tx.staffLeaveType.count())) return;
+  await seedManagement(db, prisma, schoolId, s.seed + 21, timezone, s.domain);
+  const c = await db.runFor(schoolId, async (tx: Tx) => ({
+    leave: await tx.staffLeaveRequest.count(), books: await tx.libraryBook.count(), loans: await tx.libraryLoan.count({ where: { returnedOn: null } }),
+    routes: await tx.transportRoute.count(), riders: await tx.transportAssignment.count(), applications: await tx.admissionApplication.count(),
+  }));
+  console.log(`  management: ${c.leave} staff leave applications, ${c.books} library titles, ${c.loans} books out, ${c.routes} bus routes with ${c.riders} students, ${c.applications} admission applications`);
 }
 
 /** Fees (phase 3). Runs once per school, also for schools seeded before phase 3. */
