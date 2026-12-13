@@ -40,7 +40,14 @@ export class FeeInvoicesController {
       ];
       if (q.studentId) and.push({ studentId: q.studentId });
       if (q.sectionId) and.push({ student: { enrollments: { some: { sectionId: q.sectionId, status: 'ACTIVE' } } } });
-      if (q.gradeId) and.push({ structure: { gradeId: q.gradeId } });
+      if (q.gradeId) {
+        and.push({
+          OR: [
+            { structure: { gradeId: q.gradeId } },
+            { structureId: null, student: { enrollments: { some: { status: 'ACTIVE', section: { gradeId: q.gradeId }, academicYear: q.academicYearId ? { id: q.academicYearId } : { isCurrent: true } } } } },
+          ],
+        });
+      }
       if (q.status) and.push({ status: q.status });
       if (q.overdue) and.push({ status: { in: ['DUE', 'PARTIAL'] }, dueDate: { lt: today } });
       if (q.search) {

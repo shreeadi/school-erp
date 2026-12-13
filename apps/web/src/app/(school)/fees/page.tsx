@@ -7,17 +7,19 @@ import { FeePayments } from '@/components/fees/fee-payments';
 import { FeeSetup } from '@/components/fees/fee-setup';
 import { FamilyFees } from '@/components/fees/family-fees';
 import { Tabs } from '@/components/fees/shared';
+import { TransportFees } from '@/components/fees/transport-fees';
 import { can, useSession } from '@/components/shell/session';
 import { Empty, PageHeader } from '@/components/ui/feedback';
 
-type Tab = 'overview' | 'invoices' | 'payments' | 'structures' | 'concessions';
+type Tab = 'overview' | 'invoices' | 'payments' | 'structures' | 'transport' | 'concessions';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'overview', label: 'Overview' }, { id: 'invoices', label: 'Invoices & collection' }, { id: 'payments', label: 'Payments register' },
-  { id: 'structures', label: 'Fee structures' }, { id: 'concessions', label: 'Concessions' },
+  { id: 'structures', label: 'Fee structures' }, { id: 'transport', label: 'Transport fees' }, { id: 'concessions', label: 'Concessions' },
 ];
 
 /** The school office's fee desk. */
 function OfficeFees() {
+  const me = useSession();
   const [tab, setTab] = useState<Tab>('overview');
   const [search, setSearch] = useState<string>();
   const [overdue, setOverdue] = useState(false);
@@ -36,6 +38,7 @@ function OfficeFees() {
       {tab === 'invoices' && <FeeInvoices key={`${search}-${overdue}`} initialSearch={search} initialOverdue={overdue} />}
       {tab === 'payments' && <FeePayments />}
       {tab === 'structures' && <FeeSetup section="structures" />}
+      {tab === 'transport' && <TransportFees canManage={can(me, 'fees:manage', 'ALL')} routes={can(me, 'transport:manage', 'ALL') ? 'edit' : can(me, 'transport:read', 'ALL') ? 'view' : 'none'} />}
       {tab === 'concessions' && <FeeSetup section="concessions" />}
     </div>
   );

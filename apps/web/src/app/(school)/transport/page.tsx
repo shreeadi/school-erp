@@ -3,13 +3,14 @@
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Tabs } from '@/components/fees/shared';
+import { RouteFees } from '@/components/fees/transport-fees';
 import { AddRoute, MyBusCards, RouteList, Riders, Seats, TransportOverview, Vehicles } from '@/components/management/transport';
 import { can, useSession } from '@/components/shell/session';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/feedback';
 
-type Tab = 'overview' | 'routes' | 'seats' | 'vehicles';
+type Tab = 'overview' | 'routes' | 'seats' | 'vehicles' | 'fees';
 
 export default function TransportPage() {
   const me = useSession();
@@ -29,7 +30,7 @@ export default function TransportPage() {
       </div>
     );
   }
-  const tabs: { id: Tab; label: string }[] = [{ id: 'overview', label: 'Overview' }, { id: 'routes', label: 'Routes' }, ...(manage ? [{ id: 'seats' as Tab, label: 'Seats' }] : []), { id: 'vehicles', label: 'Vehicles' }];
+  const tabs: { id: Tab; label: string }[] = [{ id: 'overview', label: 'Overview' }, { id: 'routes', label: 'Routes' }, ...(manage ? [{ id: 'seats' as Tab, label: 'Seats' }] : []), { id: 'vehicles', label: 'Vehicles' }, { id: 'fees', label: 'Fees' }];
   return (
     <div className="space-y-6">
       <PageHeader title="Transport" description="Routes, stops, vehicles and students' seats for this year" />
@@ -44,6 +45,7 @@ export default function TransportPage() {
       )}
       {tab === 'seats' && <Seats />}
       {tab === 'vehicles' && <Vehicles />}
+      {tab === 'fees' && <RouteFees canManage={manage} />}
     </div>
   );
 }

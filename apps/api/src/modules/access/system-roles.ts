@@ -21,8 +21,10 @@ const readAll: Permission[] = [
 /** Every staff member applies for their own leave and sees their own leave and attendance. */
 const staffSelf: Grant[] = [['hr.leave:apply', 'OWN'], ['hr.leave:read', 'OWN'], ['hr.attendance:read', 'OWN']];
 const staffSelfApply: Grant[] = [['hr.leave:apply', 'OWN']];
+/** Staff see their own payslips (roles that run payroll see everyone's instead). */
+const ownPayslips: Grant[] = [['payroll:read', 'OWN']];
 
-// Phase 2-6 grants are mirrored in prisma/migrations/20261208030000_portals, 20261213150000_fees, 20261214090000_management, 20261215090000_ai and 20261216090000_notifications for
+// Phase 2-7 grants are mirrored in prisma/migrations/20261208030000_portals, 20261213150000_fees, 20261214090000_management, 20261215090000_ai, 20261216090000_notifications and 20261217090000_payroll_and_fees for
 // schools provisioned before that migration. Keep the two in step.
 
 /**
@@ -47,7 +49,7 @@ export const SYSTEM_ROLES: SystemRoleDefinition[] = [
     description: 'Academic and administrative overview',
     grants: [...readAll, 'audit:read', 'academics:manage', 'assignments:manage', 'exams:publish', 'hr.leave:approve', 'announcements:manage',
       'timetable:manage', 'student_leave:review', 'admissions:manage', ...staffSelfApply,
-      'ai.assistant:use', 'ai.insights:read', 'ai.analytics:read', 'notifications:manage'],
+      'ai.assistant:use', 'ai.insights:read', 'ai.analytics:read', 'notifications:manage', 'payroll:read'],
   },
   {
     key: 'ACADEMIC_COORDINATOR',
@@ -55,40 +57,41 @@ export const SYSTEM_ROLES: SystemRoleDefinition[] = [
     description: 'Curriculum and academic management',
     grants: ['school.settings:read', 'dashboard:read', 'academics:read', 'academics:manage', 'grading:read', 'grading:manage',
       'assignments:manage', 'staff:read', 'students:read', 'guardians:read', 'attendance:read', 'homework:read', 'exams:read',
-      'timetable:read', 'timetable:manage', 'materials:read', 'materials:manage', 'announcements:read', 'remarks:read', ...staffSelf,
+      'timetable:read', 'timetable:manage', 'materials:read', 'materials:manage', 'announcements:read', 'remarks:read', ...staffSelf, ...ownPayslips,
       'ai.assistant:use', 'ai.insights:read', 'ai.analytics:read', 'ai:manage'],
   },
   {
     key: 'ACCOUNTANT',
     name: 'Accountant',
     description: 'Fee and financial management',
-    grants: ['school.settings:read', 'academics:read', 'students:read', 'guardians:read', 'fees:read', 'fees:manage', 'fees:collect', 'announcements:read', ...staffSelf],
+    grants: ['school.settings:read', 'academics:read', 'students:read', 'guardians:read', 'fees:read', 'fees:manage', 'fees:collect', 'announcements:read', ...staffSelf,
+      'payroll:read', 'payroll:manage'],
   },
   {
     key: 'HR_MANAGER',
     name: 'HR Manager',
     description: 'Staff and leave management',
     grants: ['school.settings:read', 'academics:read', 'staff:read', 'staff:manage', 'accounts:manage', 'hr.leave:read', 'hr.leave:approve',
-      'hr.attendance:read', 'hr.attendance:mark', 'announcements:read', ...staffSelfApply],
+      'hr.attendance:read', 'hr.attendance:mark', 'announcements:read', ...staffSelfApply, 'payroll:read', 'payroll:manage'],
   },
   {
     key: 'LIBRARIAN',
     name: 'Librarian',
     description: 'Library management',
-    grants: ['school.settings:read', 'academics:read', 'students:read', 'staff:read', 'library:read', 'library:manage', 'announcements:read', ...staffSelf],
+    grants: ['school.settings:read', 'academics:read', 'students:read', 'staff:read', 'library:read', 'library:manage', 'announcements:read', ...staffSelf, ...ownPayslips],
   },
   {
     key: 'TRANSPORT_MANAGER',
     name: 'Transport Manager',
     description: 'Transport operations',
-    grants: ['school.settings:read', 'academics:read', 'students:read', 'guardians:read', 'transport:read', 'transport:manage', 'announcements:read', ...staffSelf],
+    grants: ['school.settings:read', 'academics:read', 'students:read', 'guardians:read', 'transport:read', 'transport:manage', 'announcements:read', ...staffSelf, ...ownPayslips],
   },
   {
     key: 'EXAMINATION_CONTROLLER',
     name: 'Examination Controller',
     description: 'Examination administration',
     grants: ['school.settings:read', 'academics:read', 'grading:read', 'grading:manage', 'students:read',
-      'exams:read', 'exams:manage', 'exams:enter_marks', 'exams:publish', 'announcements:read', 'timetable:read', ...staffSelf],
+      'exams:read', 'exams:manage', 'exams:enter_marks', 'exams:publish', 'announcements:read', 'timetable:read', ...staffSelf, ...ownPayslips],
   },
   {
     key: 'TEACHER',
@@ -103,7 +106,7 @@ export const SYSTEM_ROLES: SystemRoleDefinition[] = [
       ['materials:read', 'ASSIGNED'], ['materials:manage', 'ASSIGNED'],
       ['student_leave:read', 'ASSIGNED'], ['student_leave:review', 'ASSIGNED'],
       ['remarks:read', 'ASSIGNED'], ['remarks:manage', 'ASSIGNED'],
-      ...staffSelf, ['library:read', 'OWN'], ['transport:read', 'ASSIGNED'],
+      ...staffSelf, ...ownPayslips, ['library:read', 'OWN'], ['transport:read', 'ASSIGNED'],
       ['ai.assistant:use', 'ASSIGNED'], ['ai.insights:read', 'ASSIGNED']],
   },
   {

@@ -21,7 +21,10 @@ export interface Loan {
   copy: { accessionNumber: string; book: { id: string; title: string; author: string | null } };
   borrower: { kind: 'STUDENT' | 'STAFF'; id: string; name: string; number: string };
   overdueDays: number; fineSoFarPaise: number;
+  /** Phase 7: where a fine went. A student's is billed at the fee desk; a staff member's is deducted from pay. */
+  feeInvoice?: { id: string; status: string; netPaise: number; paidPaise: number } | null; payslipId?: string | null;
 }
+interface ReturnResult { fineDuePaise: number; waivedPaise: number; lostChargePaise: number; feeInvoice: { id: string; netPaise: number } | null; payrollDeduction: boolean; borrower: { name: string } }
 interface Summary { titles: number; copies: { available: number; issued: number; lost: number; withdrawn: number }; booksOut: number; overdue: number; finesThisMonthPaise: number; popular: { bookId: string; title: string; loans: number }[] }
 
 export function LibrarySummary() {
@@ -120,13 +123,22 @@ function AddBook({ onDone }: { onDone: () => void }) {
 
 export function LoanTable({ loans, desk, onChange }: { loans: Loan[]; desk: boolean; onChange?: () => void }) {
   const [error, setError] = useState<string>();
+  const [note, setNote] = useState<string>();
   const act = async (path: string, json: unknown = {}) => {
-    setError(undefined);
-    try { await api(path, { method: 'POST', json }); onChange?.(); } catch (e) { setError((e as Error).message); }
+    setError(undefined); setNote(undefined);
+    try {
+      const r = await api<ReturnResult>(path, { method: 'POST', json });
+      if (path.endsWith('/return')) {
+        if (r.feeInvoice) setNote(`${formatPaise(r.feeInvoice.netPaise)} was added to ${r.borrower.name}'s fees. The family can pay it at the fee desk or online.`);
+        else if (r.payrollDeduction) setNote(`The fine of ${formatPaise(r.fineDuePaise)} will be deducted in ${r.borrower.name}'s next payroll.`);
+      }
+      onChange?.();
+    } catch (e) { setError((e as Error).message); }
   };
   return (
     <>
       <ErrorNote message={error} />
+      {note && <p role="status" className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{note}</p>}
       <Table>
         <THead><Tr><Th>Book</Th>{desk && <Th>Borrower</Th>}<Th>Issued</Th><Th>Due</Th><Th>Fine</Th>{desk && <Th />}</Tr></THead>
         <TBody>{loans.map((l) => (
@@ -138,7 +150,12 @@ export function LoanTable({ loans, desk, onChange }: { loans: Loan[]; desk: bool
               {l.returnedOn ? <><div>Returned {formatDate(l.returnedOn)}</div>{l.lost && <StatusBadge status="REJECTED" label="Lost" />}</>
                 : <><div className={cn(l.overdueDays > 0 && 'font-medium text-destructive')}>{formatDate(l.dueOn)}</div>{l.overdueDays > 0 ? <div className="text-xs text-destructive">{l.overdueDays} day{l.overdueDays === 1 ? '' : 's'} late</div> : l.renewals > 0 && <div className="text-xs text-muted-foreground">Renewed {l.renewals}×</div>}</>}
             </Td>
-            <Td className="tabular-nums">{l.fineWaived ? <span className="text-muted-foreground">Waived</span> : l.fineSoFarPaise ? formatPaise(l.fineSoFarPaise) : '—'}</Td>
+            <Td className="tabular-nums">
+              {l.fineWaived ? <span className="text-muted-foreground">Waived</span> : l.fineSoFarPaise ? formatPaise(l.fineSoFarPaise) : '—'}
+              {l.feeInvoice && <div className="text-xs text-muted-foreground">{l.feeInvoice.status === 'PAID' ? 'Paid at fee desk' : l.feeInvoice.status === 'CANCELLED' ? 'Bill cancelled' : 'Billed to fees'}</div>}
+              {l.payslipId && <div className="text-xs text-muted-foreground">Deducted from pay</div>}
+              {!l.feeInvoice && !l.payslipId && l.returnedOn && l.borrower.kind === 'STAFF' && l.finePaise > 0 && !l.fineWaived && <div className="text-xs text-muted-foreground">To be deducted from pay</div>}
+            </Td>
             {desk && (
               <Td className="text-right">{!l.returnedOn && (
                 <div className="flex flex-wrap justify-end gap-1">

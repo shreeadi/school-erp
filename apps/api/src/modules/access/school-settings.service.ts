@@ -23,6 +23,10 @@ export interface LibrarySettings {
   /** Fine per day late, and the most one loan can be fined, in paise. */
   finePerDayPaise: number;
   fineCapPaise: number;
+  /** Phase 7: a student's fine (and lost-copy charge) becomes a fee invoice the family pays at the fee desk. Default on. */
+  billFinesToFees: boolean;
+  /** Charge added to that invoice when a student loses a copy, in paise (0 = none). */
+  lostCopyChargePaise: number;
 }
 
 export interface AiSettings {
@@ -66,6 +70,8 @@ export class SchoolSettingsService {
       maxRenewals: num(l.maxRenewals, 2, 0, 10),
       finePerDayPaise: num(l.finePerDayPaise, 200, 0, 100_000),
       fineCapPaise: num(l.fineCapPaise, 20_000, 0, 10_000_000),
+      billFinesToFees: l.billFinesToFees !== false,
+      lostCopyChargePaise: num(l.lostCopyChargePaise, 0, 0, 10_000_000),
     };
   }
 

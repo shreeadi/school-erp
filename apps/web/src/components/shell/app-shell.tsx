@@ -1,6 +1,6 @@
 'use client';
 
-import { Award, Bell, BookOpen, ChartColumn, Lightbulb, Sparkles, Briefcase, Bus, ClipboardList, IndianRupee, Library, CalendarClock, CalendarX2, ClipboardCheck, FileText, FolderOpen, GraduationCap, LayoutDashboard, LogOut, Megaphone, Menu, NotebookPen, ShieldCheck, UserSquare2, X } from 'lucide-react';
+import { Award, Bell, BookOpen, ChartColumn, Lightbulb, Sparkles, Briefcase, Bus, ClipboardList, IndianRupee, Library, CalendarClock, CalendarX2, ClipboardCheck, FileText, FolderOpen, GraduationCap, LayoutDashboard, LogOut, Megaphone, Menu, NotebookPen, ShieldCheck, UserSquare2, Wallet, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -49,6 +49,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: '/library', label: t('nav.library'), icon: Library, show: can(me, 'library:read') || can(me, 'library:manage') },
     { href: '/transport', label: family ? t('nav.bus') : t('nav.transport'), icon: Bus, show: can(me, 'transport:read') },
     { href: '/hr', label: can(me, 'hr.leave:approve', 'ALL') ? t('nav.hr') : t('nav.myLeave'), icon: Briefcase, show: me.user.userType === 'STAFF' && (can(me, 'hr.leave:apply') || can(me, 'hr.leave:read', 'ALL')) },
+    { href: '/payroll', label: can(me, 'payroll:read', 'ALL') ? t('nav.payroll') : t('nav.payslips'), icon: Wallet, show: me.user.userType === 'STAFF' && can(me, 'payroll:read') && (Boolean(me.staffId) || can(me, 'payroll:read', 'ALL')) },
     { href: '/analytics', label: t('nav.analytics'), icon: ChartColumn, show: can(me, 'ai.analytics:read', 'ALL') || can(me, 'ai:manage', 'ALL') },
     { href: '/admissions', label: t('nav.admissions'), icon: ClipboardList, show: can(me, 'admissions:read', 'ALL') },
     { href: '/students', label: me.user.userType === 'GUARDIAN' ? t('nav.myChildren') : me.user.userType === 'STUDENT' ? t('nav.myProfile') : t('nav.students'), icon: GraduationCap, show: can(me, 'students:read') },

@@ -19,6 +19,7 @@ import { HrModule } from './modules/hr/hr.module.js';
 import { LibraryModule } from './modules/library/library.module.js';
 import { TransportModule } from './modules/transport/transport.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
+import { PayrollModule } from './modules/payroll/payroll.module.js';
 import { HealthController } from './modules/health/health.controller.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
 import { PeopleModule } from './modules/people/people.module.js';
@@ -55,6 +56,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     HrModule,
     LibraryModule,
     TransportModule,
+    PayrollModule,
     AdmissionsModule,
     PortalModule,
     AiModule,

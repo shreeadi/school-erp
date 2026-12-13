@@ -83,6 +83,10 @@ export const PERMISSIONS = {
 
   // Notifications (phase 6). Every user reads their own inbox without a permission.
   'notifications:manage': 'Choose notification channels, see the delivery log and send reminders',
+
+  // Payroll (phase 7)
+  'payroll:read': 'View salaries, payroll runs and payslips (OWN: your own payslips)',
+  'payroll:manage': 'Set salaries, prepare, finalise and pay monthly payroll',
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;

@@ -111,3 +111,16 @@ export class PaymentQueryDto extends PageQueryDto {
 export class ReportQueryDto {
   @ApiPropertyOptional({ description: 'Defaults to the current academic year' }) @IsOptional() @IsUUID() academicYearId?: string;
 }
+
+// ───────── Phase 7: transport fee terms ─────────
+export class CreateTransportTermDto {
+  @ApiProperty({ example: 'Term 1 (Apr–Sep)' }) @IsString() @Length(2, 80) name: string;
+  @ApiProperty({ example: '2026-04-15' }) @IsDateString() dueDate: string;
+  @ApiPropertyOptional({ description: 'Defaults to the current academic year' }) @IsOptional() @IsUUID() academicYearId?: string;
+  @ApiPropertyOptional({ description: 'Flat late fee in paise' }) @IsOptional() @IsInt() @Min(0) @Max(MAX_PAISE) lateFeePaise?: number;
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(365) lateFeeGraceDays?: number;
+}
+
+export class TransportTermQueryDto {
+  @ApiPropertyOptional({ description: 'Defaults to the current academic year' }) @IsOptional() @IsUUID() academicYearId?: string;
+}

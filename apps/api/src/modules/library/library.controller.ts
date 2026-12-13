@@ -10,11 +10,13 @@ import { TenantDb, inSequence, type Tx } from '../../prisma/tenant-db.service.js
 import { AccessScopeService } from '../access/access-scope.service.js';
 import { SchoolSettingsService, type LibrarySettings } from '../access/school-settings.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { FeesService } from '../fees/fees.service.js';
 import { AddCopiesDto, BookQueryDto, CreateBookDto, IssueDto, LoanQueryDto, ReturnDto, UpdateBookDto, UpdateCopyDto } from './dto.js';
 import { daysOverdue, isValidIsbn, libraryFine, nextAccession } from './library-math.js';
 
 const LOAN_SELECT = {
-  id: true, issuedOn: true, dueOn: true, returnedOn: true, renewals: true, finePaise: true, fineWaived: true, lost: true,
+  id: true, issuedOn: true, dueOn: true, returnedOn: true, renewals: true, finePaise: true, fineWaived: true, lost: true, payslipId: true,
+  feeInvoice: { select: { id: true, status: true, netPaise: true, paidPaise: true } },
   copy: { select: { id: true, accessionNumber: true, book: { select: { id: true, title: true, author: true } } } },
   student: { select: { id: true, firstName: true, lastName: true, admissionNumber: true } },
   staff: { select: { id: true, employeeCode: true, user: { select: { fullName: true } } } },
@@ -30,7 +32,7 @@ type LoanRow = Prisma.LibraryLoanGetPayload<{ select: typeof LOAN_SELECT }>;
 @ApiCookieAuth()
 @Controller('library')
 export class LibraryController {
-  constructor(private readonly db: TenantDb, private readonly scope: AccessScopeService, private readonly settings: SchoolSettingsService, private readonly audit: AuditService) {}
+  constructor(private readonly db: TenantDb, private readonly scope: AccessScopeService, private readonly settings: SchoolSettingsService, private readonly audit: AuditService, private readonly fees: FeesService) {}
 
   // ───────── Catalogue ─────────
   @Get('books')
@@ -224,7 +226,17 @@ export class LibraryController {
       });
       await tx.libraryCopy.update({ where: { id: loan.copyId }, data: { status: dto.lost ? 'LOST' : 'AVAILABLE' } });
       await this.audit.record(tx, { schoolId: a.schoolId, action: dto.lost ? 'library.lost' : 'library.returned', entityType: 'library_loan', entityId: id, metadata: { finePaise: fine, waived: Boolean(dto.waiveFine) } });
-      return { ...this.present(updated, today, rules), fineDuePaise: fine, waivedPaise: dto.waiveFine ? fine : 0 };
+      // Phase 7: a student's charge goes to the fee desk as an invoice; a staff member's is deducted in the next payroll run.
+      const lostPaise = dto.lost ? rules.lostCopyChargePaise : 0;
+      const billed = loan.studentId && rules.billFinesToFees
+        ? await this.fees.billLibraryCharge(tx, a.schoolId, {
+          loanId: id, studentId: loan.studentId, bookTitle: updated.copy.book.title, finePaise: dto.waiveFine ? 0 : fine, lostPaise, today, actorUserId: a.userId,
+        })
+        : null;
+      return {
+        ...this.present(updated, today, rules), fineDuePaise: fine, waivedPaise: dto.waiveFine ? fine : 0, lostChargePaise: billed ? lostPaise : 0,
+        feeInvoice: billed, payrollDeduction: Boolean(loan.staffId) && !dto.waiveFine && fine > 0,
+      };
     });
   }
 

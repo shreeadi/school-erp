@@ -9,6 +9,7 @@ import { TenantDb, inSequence, type Tx } from '../../prisma/tenant-db.service.js
 import { AccessScopeService } from '../access/access-scope.service.js';
 import { SchoolSettingsService } from '../access/school-settings.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { FeesService } from '../fees/fees.service.js';
 import { AssignDto, CreateRouteDto, CreateVehicleDto, ReplaceStopsDto, RiderQueryDto, StopDto, UpdateRouteDto, UpdateVehicleDto } from './dto.js';
 
 const VEHICLE_SELECT = {
@@ -16,7 +17,7 @@ const VEHICLE_SELECT = {
   insuranceValidTill: true, fitnessValidTill: true, isActive: true,
 } satisfies Prisma.TransportVehicleSelect;
 
-const STOP_SELECT = { id: true, name: true, sequence: true, pickupTime: true, dropTime: true } satisfies Prisma.TransportStopSelect;
+const STOP_SELECT = { id: true, name: true, sequence: true, pickupTime: true, dropTime: true, termFeePaise: true } satisfies Prisma.TransportStopSelect;
 
 const RIDER_SELECT = {
   id: true,
@@ -50,7 +51,7 @@ function presentRider(r: RiderRow) {
 @ApiCookieAuth()
 @Controller('transport')
 export class TransportController {
-  constructor(private readonly db: TenantDb, private readonly scope: AccessScopeService, private readonly settings: SchoolSettingsService, private readonly audit: AuditService) {}
+  constructor(private readonly db: TenantDb, private readonly scope: AccessScopeService, private readonly settings: SchoolSettingsService, private readonly audit: AuditService, private readonly fees: FeesService) {}
 
   // ───────── Vehicles ─────────
   @Get('vehicles')
@@ -101,7 +102,7 @@ export class TransportController {
       const rows = await tx.transportRoute.findMany({
         orderBy: [{ isActive: 'desc' }, { code: 'asc' }],
         select: {
-          id: true, code: true, name: true, isActive: true, vehicle: { select: VEHICLE_SELECT },
+          id: true, code: true, name: true, isActive: true, termFeePaise: true, vehicle: { select: VEHICLE_SELECT },
           stops: { select: { ...STOP_SELECT, _count: { select: { assignments: year ? { where: { academicYearId: year.id } } : true } } }, orderBy: { sequence: 'asc' } },
           _count: { select: { assignments: year ? { where: { academicYearId: year.id } } : true } },
         },
@@ -119,7 +120,7 @@ export class TransportController {
     this.scope.requireAll(a, 'transport:read');
     return this.db.run(async (tx) => {
       const year = await this.currentYear(tx, false);
-      const r = await tx.transportRoute.findUnique({ where: { id }, select: { id: true, code: true, name: true, isActive: true, vehicle: { select: VEHICLE_SELECT }, stops: { select: STOP_SELECT, orderBy: { sequence: 'asc' } } } });
+      const r = await tx.transportRoute.findUnique({ where: { id }, select: { id: true, code: true, name: true, isActive: true, termFeePaise: true, vehicle: { select: VEHICLE_SELECT }, stops: { select: STOP_SELECT, orderBy: { sequence: 'asc' } } } });
       if (!r) throw new NotFoundException('Route not found');
       const riders = year ? await tx.transportAssignment.findMany({ where: { routeId: id, academicYearId: year.id }, select: RIDER_SELECT, orderBy: [{ stop: { sequence: 'asc' } }, { student: { firstName: 'asc' } }] }) : [];
       return { ...r, riders: riders.map(presentRider) };
@@ -132,10 +133,10 @@ export class TransportController {
     this.scope.requireAll(a, 'transport:manage');
     return this.db.run(async (tx) => {
       if (dto.vehicleId) await this.activeVehicle(tx, dto.vehicleId);
-      const r = await guardPrisma(tx.transportRoute.create({ data: { schoolId: a.schoolId, code: dto.code, name: dto.name, vehicleId: dto.vehicleId } }));
+      const r = await guardPrisma(tx.transportRoute.create({ data: { schoolId: a.schoolId, code: dto.code, name: dto.name, vehicleId: dto.vehicleId, termFeePaise: dto.termFeePaise ?? 0 } }));
       if (dto.stops?.length) await this.writeStops(tx, a, r.id, dto.stops);
       await this.audit.record(tx, { schoolId: a.schoolId, action: 'transport.route_added', entityType: 'transport_route', entityId: r.id });
-      return tx.transportRoute.findUniqueOrThrow({ where: { id: r.id }, select: { id: true, code: true, name: true, isActive: true, vehicle: { select: VEHICLE_SELECT }, stops: { select: STOP_SELECT, orderBy: { sequence: 'asc' } } } });
+      return tx.transportRoute.findUniqueOrThrow({ where: { id: r.id }, select: { id: true, code: true, name: true, isActive: true, termFeePaise: true, vehicle: { select: VEHICLE_SELECT }, stops: { select: STOP_SELECT, orderBy: { sequence: 'asc' } } } });
     });
   }
 
@@ -236,7 +237,9 @@ export class TransportController {
       const year = await this.currentYear(tx, true);
       const { count } = await tx.transportAssignment.deleteMany({ where: { studentId, academicYearId: year.id } });
       if (!count) throw new NotFoundException('This student has no seat this year');
-      await this.audit.record(tx, { schoolId: a.schoolId, action: 'transport.seat_removed', entityType: 'student', entityId: studentId });
+      // Phase 7: transport invoices for terms not yet due, and not paid, no longer apply.
+      const cancelled = await this.fees.cancelUpcomingTransportInvoices(tx, a.schoolId, studentId, year.id, await this.settings.today(a.schoolId));
+      await this.audit.record(tx, { schoolId: a.schoolId, action: 'transport.seat_removed', entityType: 'student', entityId: studentId, metadata: { cancelledInvoices: cancelled } });
     });
   }
 
@@ -336,7 +339,7 @@ export class TransportController {
     // Move kept stops out of the way first, so the unique (route, sequence) never clashes while renumbering.
     if (keep.size) await tx.$executeRaw`UPDATE transport_stops SET sequence = sequence + 1000 WHERE route_id = ${routeId}::uuid`;
     for (const [i, s] of stops.entries()) {
-      const data = { name: s.name.trim(), sequence: i + 1, pickupTime: s.pickupTime ?? null, dropTime: s.dropTime ?? null };
+      const data = { name: s.name.trim(), sequence: i + 1, pickupTime: s.pickupTime ?? null, dropTime: s.dropTime ?? null, termFeePaise: s.termFeePaise ?? null };
       if (s.id) await tx.transportStop.update({ where: { id: s.id }, data });
       else await tx.transportStop.create({ data: { schoolId: a.schoolId, routeId, ...data } });
     }

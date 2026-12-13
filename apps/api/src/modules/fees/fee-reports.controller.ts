@@ -9,6 +9,8 @@ import { SchoolSettingsService } from '../access/school-settings.service.js';
 import { ReportQueryDto } from './dto.js';
 import { balanceDue, lateFeeDue } from './fee-math.js';
 
+const NO_CLASS = { id: 'none', name: 'No class', sortOrder: 9_999 };
+
 /** Fee collection overview for the school office (fees:read, school-wide). */
 @ApiTags('Fees: reports')
 @ApiCookieAuth()
@@ -31,7 +33,12 @@ export class FeeReportsController {
           id: true, dueDate: true, netPaise: true, discountPaise: true, paidPaise: true, status: true,
           lateFeeRulePaise: true, lateFeeGraceDays: true, lateFeeChargedPaise: true, lateFeeWaived: true,
           structure: { select: { grade: { select: { id: true, name: true, sortOrder: true } } } },
-          student: { select: { id: true, firstName: true, lastName: true, admissionNumber: true } },
+          student: {
+            select: {
+              id: true, firstName: true, lastName: true, admissionNumber: true,
+              enrollments: { where: { academicYearId: year.id }, orderBy: { createdAt: 'desc' }, take: 1, select: { section: { select: { grade: { select: { id: true, name: true, sortOrder: true } } } } } },
+            },
+          },
         },
       });
       const payments = await tx.feePayment.findMany({
@@ -40,7 +47,7 @@ export class FeeReportsController {
       });
 
       const byGrade = new Map<string, { gradeId: string; grade: string; sortOrder: number; billedPaise: number; collectedPaise: number; outstandingPaise: number; overduePaise: number; students: Set<string> }>();
-      const byStudent = new Map<string, { student: (typeof invoices)[number]['student']; grade: string; overduePaise: number; oldestDue: Date }>();
+      const byStudent = new Map<string, { student: Omit<(typeof invoices)[number]['student'], 'enrollments'>; grade: string; overduePaise: number; oldestDue: Date }>();
       let billed = 0; let discount = 0; let lateFees = 0; let outstanding = 0; let overdue = 0; let overdueInvoices = 0; let paidOnInvoices = 0;
       for (const inv of invoices) {
         const late = lateFeeDue(inv, today);
@@ -48,13 +55,15 @@ export class FeeReportsController {
         const isOverdue = bal > 0 && today > inv.dueDate;
         billed += inv.netPaise; discount += inv.discountPaise; lateFees += late; outstanding += bal; paidOnInvoices += inv.paidPaise;
         if (isOverdue) { overdue += bal; overdueInvoices++; }
-        const g = inv.structure.grade;
+        // Transport and library invoices have no structure: count them under the class the student is in that year.
+        const g = inv.structure?.grade ?? inv.student.enrollments[0]?.section.grade ?? NO_CLASS;
         const row = byGrade.get(g.id) ?? { gradeId: g.id, grade: g.name, sortOrder: g.sortOrder, billedPaise: 0, collectedPaise: 0, outstandingPaise: 0, overduePaise: 0, students: new Set<string>() };
         row.billedPaise += inv.netPaise; row.collectedPaise += inv.paidPaise; row.outstandingPaise += bal; if (isOverdue) row.overduePaise += bal;
         row.students.add(inv.student.id);
         byGrade.set(g.id, row);
         if (isOverdue) {
-          const s = byStudent.get(inv.student.id) ?? { student: inv.student, grade: g.name, overduePaise: 0, oldestDue: inv.dueDate };
+          const { enrollments: _e, ...student } = inv.student;
+          const s = byStudent.get(inv.student.id) ?? { student, grade: g.name, overduePaise: 0, oldestDue: inv.dueDate };
           s.overduePaise += bal;
           if (inv.dueDate < s.oldestDue) s.oldestDue = inv.dueDate;
           byStudent.set(inv.student.id, s);

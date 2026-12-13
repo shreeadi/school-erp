@@ -10,12 +10,13 @@ import { Empty, ErrorNote, Loading } from '@/components/ui/feedback';
 import { Field, Input, Select } from '@/components/ui/input';
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table';
 import { api, useApi } from '@/lib/api';
+import { formatPaise } from '@/lib/money';
 import { cn, formatDate } from '@/lib/utils';
 import { PersonPicker, type Picked } from './pickers';
 
 interface Vehicle { id: string; registrationNumber: string; capacity: number; driverName: string | null; driverPhone: string | null; attendantName: string | null; attendantPhone: string | null; insuranceValidTill: string | null; fitnessValidTill: string | null; isActive: boolean }
-interface Stop { id: string; name: string; sequence: number; pickupTime: string | null; dropTime: string | null; riders?: number }
-interface Route { id: string; code: string; name: string; isActive: boolean; vehicle: Vehicle | null; stops: Stop[]; riders: number; seats: number }
+interface Stop { id: string; name: string; sequence: number; pickupTime: string | null; dropTime: string | null; termFeePaise?: number | null; riders?: number }
+interface Route { id: string; code: string; name: string; isActive: boolean; termFeePaise?: number; vehicle: Vehicle | null; stops: Stop[]; riders: number; seats: number }
 interface Rider { id: string; route: { id: string; code: string; name: string }; stop: Stop; student: { id: string; name: string; admissionNumber: string; section: string | null }; guardian: { fullName: string; phone: string } | null }
 interface Alert { vehicleId: string; registrationNumber: string; document: 'INSURANCE' | 'FITNESS'; validTill: string; expired: boolean }
 
@@ -68,7 +69,7 @@ export function RouteList() {
             <CardHeader className="pb-3">
               <div className="flex items-start justify-between gap-2">
                 <div><CardTitle className="text-base">{r.code} · {r.name}</CardTitle>
-                  <CardDescription>{r.vehicle ? <>{r.vehicle.registrationNumber}{r.vehicle.driverName && <> · {r.vehicle.driverName}</>}</> : 'No vehicle'}</CardDescription></div>
+                  <CardDescription>{r.vehicle ? <>{r.vehicle.registrationNumber}{r.vehicle.driverName && <> · {r.vehicle.driverName}</>}</> : 'No vehicle'}{r.termFeePaise ? <> · {formatPaise(r.termFeePaise)} a term</> : null}</CardDescription></div>
                 <Badge tone={full ? 'danger' : 'success'}>{r.riders} / {r.seats} seats</Badge>
               </div>
               <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted"><div className={cn('h-full rounded-full', full ? 'bg-destructive' : 'bg-primary')} style={{ width: `${r.seats ? Math.min(100, (r.riders / r.seats) * 100) : 0}%` }} /></div>
@@ -79,7 +80,7 @@ export function RouteList() {
                   <li key={s.id} className="text-sm">
                     <span className="absolute -left-[7px] mt-1.5 size-3 rounded-full border-2 border-white bg-indigo-400" />
                     <span className="font-medium">{s.name}</span>
-                    <span className="ml-2 text-xs text-muted-foreground">{s.pickupTime ?? '—'} / {s.dropTime ?? '—'}{s.riders ? ` · ${s.riders} student${s.riders === 1 ? '' : 's'}` : ''}</span>
+                    <span className="ml-2 text-xs text-muted-foreground">{s.pickupTime ?? '—'} / {s.dropTime ?? '—'}{s.riders ? ` · ${s.riders} student${s.riders === 1 ? '' : 's'}` : ''}{s.termFeePaise !== null && s.termFeePaise !== undefined ? ` · ${formatPaise(s.termFeePaise)} a term` : ''}</span>
                   </li>
                 ))}
               </ol>
@@ -213,13 +214,14 @@ export function Vehicles() {
 
 export function AddRoute({ onDone }: { onDone: () => void }) {
   const vehicles = useApi<Vehicle[]>('/transport/vehicles');
-  const [f, setF] = useState({ code: '', name: '', vehicleId: '' });
-  const [stops, setStops] = useState<{ name: string; pickupTime: string; dropTime: string }[]>([{ name: '', pickupTime: '07:15', dropTime: '15:30' }]);
+  const [f, setF] = useState({ code: '', name: '', vehicleId: '', fee: '' });
+  const [stops, setStops] = useState<{ name: string; pickupTime: string; dropTime: string; fee: string }[]>([{ name: '', pickupTime: '07:15', dropTime: '15:30', fee: '' }]);
+  const paise = (rupees: string) => (rupees.trim() === '' ? undefined : Math.round(Number(rupees) * 100));
   const [error, setError] = useState<string>();
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setError(undefined);
     try {
-      await api('/transport/routes', { method: 'POST', json: { code: f.code, name: f.name, vehicleId: f.vehicleId || undefined, stops: stops.filter((s) => s.name.trim()).map((s) => ({ name: s.name, pickupTime: s.pickupTime || undefined, dropTime: s.dropTime || undefined })) } });
+      await api('/transport/routes', { method: 'POST', json: { code: f.code, name: f.name, vehicleId: f.vehicleId || undefined, termFeePaise: paise(f.fee), stops: stops.filter((s) => s.name.trim()).map((s) => ({ name: s.name, pickupTime: s.pickupTime || undefined, dropTime: s.dropTime || undefined, termFeePaise: paise(s.fee) })) } });
       onDone();
     } catch (err) { setError((err as Error).message); }
   };
@@ -228,23 +230,25 @@ export function AddRoute({ onDone }: { onDone: () => void }) {
       <CardHeader><CardTitle>New route</CardTitle></CardHeader>
       <CardContent>
         <form onSubmit={submit} className="space-y-4">
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className="grid gap-3 md:grid-cols-4">
             <Field label="Code"><Input required maxLength={10} value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} placeholder="R5" /></Field>
             <Field label="Name"><Input required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Route 5: Ring Road" /></Field>
             <Field label="Vehicle"><Select value={f.vehicleId} onChange={(e) => setF({ ...f, vehicleId: e.target.value })}><option value="">Choose later</option>{vehicles.data?.filter((v) => v.isActive).map((v) => <option key={v.id} value={v.id}>{v.registrationNumber} ({v.capacity} seats)</option>)}</Select></Field>
+            <Field label="Fee per term (₹)" hint="Billed from Fees → Transport"><Input type="number" min={0} step="1" value={f.fee} onChange={(e) => setF({ ...f, fee: e.target.value })} placeholder="6000" /></Field>
           </div>
           <div className="space-y-2">
-            <div className="text-sm font-medium">Stops, in order</div>
+            <div className="text-sm font-medium">Stops, in order <span className="font-normal text-muted-foreground">(a stop's own fee overrides the route fee)</span></div>
             {stops.map((s, i) => (
-              <div key={i} className="grid grid-cols-[auto_1fr_7rem_7rem_auto] items-center gap-2">
+              <div key={i} className="grid grid-cols-[auto_1fr_7rem_7rem_7rem_auto] items-center gap-2">
                 <MapPin className="size-4 text-indigo-400" />
                 <Input aria-label={`Stop ${i + 1}`} value={s.name} onChange={(e) => setStops(stops.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} placeholder={`Stop ${i + 1}`} />
                 <Input aria-label="Pickup" type="time" value={s.pickupTime} onChange={(e) => setStops(stops.map((x, j) => (j === i ? { ...x, pickupTime: e.target.value } : x)))} />
                 <Input aria-label="Drop" type="time" value={s.dropTime} onChange={(e) => setStops(stops.map((x, j) => (j === i ? { ...x, dropTime: e.target.value } : x)))} />
+                <Input aria-label="Stop fee" type="number" min={0} placeholder="Route fee" value={s.fee} onChange={(e) => setStops(stops.map((x, j) => (j === i ? { ...x, fee: e.target.value } : x)))} />
                 <Button type="button" size="icon" variant="ghost" aria-label="Remove stop" onClick={() => setStops(stops.filter((_, j) => j !== i))}><Trash2 className="size-4" /></Button>
               </div>
             ))}
-            <Button type="button" size="sm" variant="outline" onClick={() => setStops([...stops, { name: '', pickupTime: '', dropTime: '' }])}><Plus className="size-4" />Add stop</Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => setStops([...stops, { name: '', pickupTime: '', dropTime: '', fee: '' }])}><Plus className="size-4" />Add stop</Button>
           </div>
           <ErrorNote message={error} />
           <div className="flex gap-2"><Button type="submit">Create route</Button><Button type="button" variant="ghost" onClick={onDone}>Cancel</Button></div>

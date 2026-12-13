@@ -120,6 +120,12 @@ model School {
   notificationDeliveries  NotificationDelivery[]
   notificationPreferences NotificationPreference[]
 
+  staffSalaries     StaffSalary[]
+  staffSalaryLines  StaffSalaryLine[]
+  payrollRuns       PayrollRun[]
+  payslips          Payslip[]
+  transportFeeTerms TransportFeeTerm[]
+
   @@map("schools")
 }
 
@@ -344,6 +350,7 @@ model AcademicYear {
 
   transportAssignments  TransportAssignment[]
   admissionApplications AdmissionApplication[]
+  transportFeeTerms     TransportFeeTerm[]
 
   @@unique([schoolId, name])
   @@unique([id, schoolId])
@@ -582,6 +589,8 @@ model StaffProfile {
   leaveRequests StaffLeaveRequest[]
   attendance    StaffAttendance[]
   libraryLoans  LibraryLoan[]
+  salary        StaffSalary?
+  payslips      Payslip[]
 
   @@unique([schoolId, employeeCode])
   @@unique([id, schoolId])
@@ -1291,14 +1300,24 @@ model FeeConcession {
   @@map("fee_concessions")
 }
 
-// One installment billed to one student.
+enum FeeInvoiceKind {
+  STRUCTURE // an installment of a class fee structure
+  TRANSPORT // a transport term for a student with a bus seat
+  LIBRARY // a library fine or lost-book charge
+}
+
+// One charge billed to one student: an installment of the class fees, a
+// transport term, or a library fine.
 model FeeInvoice {
   id                  String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   schoolId            String           @map("school_id") @db.Uuid
   studentId           String           @map("student_id") @db.Uuid
   academicYearId      String           @map("academic_year_id") @db.Uuid
-  structureId         String           @map("structure_id") @db.Uuid
-  installmentId       String           @map("installment_id") @db.Uuid
+  kind                FeeInvoiceKind   @default(STRUCTURE)
+  structureId         String?          @map("structure_id") @db.Uuid
+  installmentId       String?          @map("installment_id") @db.Uuid
+  transportTermId     String?          @map("transport_term_id") @db.Uuid
+  libraryLoanId       String?          @map("library_loan_id") @db.Uuid
   title               String // "Annual fees 2026-27 · Term 1"
   dueDate             DateTime         @map("due_date") @db.Date
   grossPaise          Int              @map("gross_paise")
@@ -1317,12 +1336,16 @@ model FeeInvoice {
   school       School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   student      Student          @relation(fields: [studentId, schoolId], references: [id, schoolId], onDelete: Cascade)
   academicYear AcademicYear     @relation(fields: [academicYearId, schoolId], references: [id, schoolId], onDelete: Cascade)
-  structure    FeeStructure     @relation(fields: [structureId, schoolId], references: [id, schoolId], onDelete: NoAction)
-  installment  FeeInstallment   @relation(fields: [installmentId, schoolId], references: [id, schoolId], onDelete: NoAction)
-  lines        FeeInvoiceLine[]
-  payments     FeePayment[]
+  structure     FeeStructure?     @relation(fields: [structureId, schoolId], references: [id, schoolId], onDelete: NoAction)
+  installment   FeeInstallment?   @relation(fields: [installmentId, schoolId], references: [id, schoolId], onDelete: NoAction)
+  transportTerm TransportFeeTerm? @relation(fields: [transportTermId, schoolId], references: [id, schoolId], onDelete: NoAction)
+  libraryLoan   LibraryLoan?      @relation(fields: [libraryLoanId, schoolId], references: [id, schoolId], onDelete: NoAction)
+  lines         FeeInvoiceLine[]
+  payments      FeePayment[]
 
   @@unique([studentId, installmentId])
+  @@unique([studentId, transportTermId])
+  @@unique([libraryLoanId, schoolId])
   @@unique([id, schoolId])
   @@index([schoolId, status, dueDate])
   @@map("fee_invoices")
@@ -1555,6 +1578,12 @@ model LibraryLoan {
   issuedBy   User          @relation("LibraryLoanIssuedBy", fields: [issuedById, schoolId], references: [id, schoolId], onDelete: NoAction)
   returnedBy User?         @relation("LibraryLoanReturnedBy", fields: [returnedById, schoolId], references: [id, schoolId], onDelete: NoAction)
 
+  // Phase 7: a student's fine is billed through the fee desk; a staff member's is deducted in payroll.
+  feeInvoice FeeInvoice?
+  payslipId  String?       @map("payslip_id") @db.Uuid
+  payslip    Payslip?      @relation(fields: [payslipId, schoolId], references: [id, schoolId], onDelete: NoAction)
+
+  @@unique([id, schoolId])
   @@index([schoolId, studentId])
   @@index([schoolId, staffId])
   @@index([schoolId, dueOn])
@@ -1592,6 +1621,8 @@ model TransportRoute {
   name      String
   vehicleId String?  @map("vehicle_id") @db.Uuid
   isActive  Boolean  @default(true) @map("is_active")
+  // Fee per transport term for a seat on this route (a stop can override it).
+  termFeePaise Int   @default(0) @map("term_fee_paise")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   school      School                @relation(fields: [schoolId], references: [id], onDelete: Cascade)
@@ -1613,6 +1644,8 @@ model TransportStop {
   sequence   Int
   pickupTime String?  @map("pickup_time")
   dropTime   String?  @map("drop_time")
+  // Distance-based fee per term for this stop; NULL uses the route's fee.
+  termFeePaise Int?   @map("term_fee_paise")
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   school      School                @relation(fields: [schoolId], references: [id], onDelete: Cascade)
@@ -1886,4 +1919,139 @@ model NotificationPreference {
   @@unique([userId])
   @@unique([userId, schoolId])
   @@map("notification_preferences")
+}
+
+// ════════════════════════════════════════════════════════════════════════
+// Phase 7: payroll, transport fees, library fines through the fee desk
+// ════════════════════════════════════════════════════════════════════════
+
+enum PayLineKind {
+  EARNING
+  DEDUCTION
+}
+
+enum PayrollRunStatus {
+  DRAFT // figures can still change
+  FINALISED // locked; payslips visible to staff
+  PAID // money sent
+}
+
+// A staff member's pay: basic plus earnings and deductions (fixed or % of basic).
+model StaffSalary {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId      String   @map("school_id") @db.Uuid
+  staffId       String   @map("staff_id") @db.Uuid
+  basicPaise    Int      @map("basic_paise") // per month
+  effectiveFrom DateTime @map("effective_from") @db.Date
+  bankName      String?  @map("bank_name")
+  bankAccount   String?  @map("bank_account")
+  ifsc          String?
+  pan           String?
+  updatedById   String   @map("updated_by_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  school School            @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  staff  StaffProfile      @relation(fields: [staffId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  lines  StaffSalaryLine[]
+
+  @@unique([staffId, schoolId])
+  @@unique([id, schoolId])
+  @@map("staff_salaries")
+}
+
+model StaffSalaryLine {
+  id             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId       String      @map("school_id") @db.Uuid
+  salaryId       String      @map("salary_id") @db.Uuid
+  kind           PayLineKind
+  name           String
+  // Exactly one of the two: a fixed monthly amount, or a percentage of basic.
+  amountPaise    Int?        @map("amount_paise")
+  percentOfBasic Decimal?    @map("percent_of_basic") @db.Decimal(5, 2)
+  sortOrder      Int         @default(0) @map("sort_order")
+
+  school School      @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  salary StaffSalary @relation(fields: [salaryId, schoolId], references: [id, schoolId], onDelete: Cascade)
+
+  @@index([schoolId, salaryId])
+  @@map("staff_salary_lines")
+}
+
+// One month's payroll for the school.
+model PayrollRun {
+  id               String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId         String           @map("school_id") @db.Uuid
+  month            String // YYYY-MM
+  status           PayrollRunStatus @default(DRAFT)
+  workingDays      Int              @map("working_days")
+  staffCount       Int              @default(0) @map("staff_count")
+  grossPaise       Int              @default(0) @map("gross_paise")
+  deductionsPaise  Int              @default(0) @map("deductions_paise")
+  netPaise         Int              @default(0) @map("net_paise")
+  createdById      String           @map("created_by_id") @db.Uuid
+  finalisedById    String?          @map("finalised_by_id") @db.Uuid
+  finalisedAt      DateTime?        @map("finalised_at") @db.Timestamptz
+  paidAt           DateTime?        @map("paid_at") @db.Timestamptz
+  paymentReference String?          @map("payment_reference")
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+
+  school   School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  payslips Payslip[]
+
+  @@unique([schoolId, month])
+  @@unique([id, schoolId])
+  @@map("payroll_runs")
+}
+
+// One staff member's pay for a run. `lines` is a snapshot, so later salary changes never alter it.
+model Payslip {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId        String   @map("school_id") @db.Uuid
+  runId           String   @map("run_id") @db.Uuid
+  staffId         String   @map("staff_id") @db.Uuid
+  workingDays     Decimal  @map("working_days") @db.Decimal(4, 1)
+  paidDays        Decimal  @map("paid_days") @db.Decimal(4, 1)
+  lopDays         Decimal  @map("lop_days") @db.Decimal(4, 1)
+  grossPaise      Int      @map("gross_paise")
+  deductionsPaise Int      @map("deductions_paise")
+  netPaise        Int      @map("net_paise")
+  // [{ kind, name, amountPaise, manual?, loanIds? }]
+  lines           Json
+  // Breakdown of loss-of-pay days: { absent, halfDays, unpaidLeave, beforeJoining }
+  lopDetail       Json     @map("lop_detail")
+  note            String?
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  school       School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  run          PayrollRun    @relation(fields: [runId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  staff        StaffProfile  @relation(fields: [staffId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  libraryLoans LibraryLoan[]
+
+  @@unique([runId, staffId])
+  @@unique([id, schoolId])
+  @@index([schoolId, staffId])
+  @@map("payslips")
+}
+
+// A billing period for school transport (e.g. "Term 1"), with its due date.
+model TransportFeeTerm {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId         String   @map("school_id") @db.Uuid
+  academicYearId   String   @map("academic_year_id") @db.Uuid
+  name             String
+  dueDate          DateTime @map("due_date") @db.Date
+  lateFeePaise     Int      @default(0) @map("late_fee_paise")
+  lateFeeGraceDays Int      @default(0) @map("late_fee_grace_days")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  school       School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear @relation(fields: [academicYearId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  invoices     FeeInvoice[]
+
+  @@unique([academicYearId, name])
+  @@unique([id, schoolId])
+  @@map("transport_fee_terms")
 }

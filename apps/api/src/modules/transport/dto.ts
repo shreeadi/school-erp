@@ -32,12 +32,14 @@ export class StopDto {
   @ApiProperty() @IsString() @Length(2, 120) name: string;
   @ApiPropertyOptional({ example: '07:20' }) @IsOptional() @Matches(TIME) pickupTime?: string;
   @ApiPropertyOptional({ example: '15:10' }) @IsOptional() @Matches(TIME) dropTime?: string;
+  @ApiPropertyOptional({ description: 'Fee per transport term for this stop, in paise. Leave out to use the route fee.', nullable: true }) @IsOptional() @IsInt() @Min(0) @Max(10_000_000) termFeePaise?: number | null;
 }
 
 export class CreateRouteDto {
   @ApiProperty({ example: 'R1' }) @Transform(upper) @IsString() @Matches(/^[A-Z0-9-]{1,10}$/) code: string;
   @ApiProperty() @IsString() @Length(2, 100) name: string;
   @ApiPropertyOptional() @IsOptional() @IsUUID() vehicleId?: string;
+  @ApiPropertyOptional({ description: 'Fee per transport term, in paise' }) @IsOptional() @IsInt() @Min(0) @Max(10_000_000) termFeePaise?: number;
   @ApiPropertyOptional({ type: [StopDto], description: 'Stops in order' }) @IsOptional() @IsArray() @ArrayMaxSize(60) @ValidateNested({ each: true }) @Type(() => StopDto) stops?: StopDto[];
 }
 
@@ -45,6 +47,7 @@ export class UpdateRouteDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(2, 100) name?: string;
   @ApiPropertyOptional({ nullable: true }) @IsOptional() @IsUUID() vehicleId?: string | null;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isActive?: boolean;
+  @ApiPropertyOptional({ description: 'Fee per transport term, in paise' }) @IsOptional() @IsInt() @Min(0) @Max(10_000_000) termFeePaise?: number;
 }
 
 export class ReplaceStopsDto {
