@@ -25,6 +25,15 @@ export interface LibrarySettings {
   fineCapPaise: number;
 }
 
+export interface AiSettings {
+  /** The study assistant (students and staff). On by default. */
+  assistantEnabled: boolean;
+  /** Questions one person may ask the assistant per day. */
+  assistantDailyLimit: number;
+  /** Class insights and school analytics. On by default; the figures need no language model. */
+  insightsEnabled: boolean;
+}
+
 const num = (v: unknown, d: number, min: number, max: number) => (typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? v : d);
 
 /** Per-school settings that the portals need, with safe defaults. */
@@ -64,6 +73,17 @@ export class SchoolSettingsService {
   async onlineAdmissions(schoolId: string): Promise<boolean> {
     const school = await this.prisma.school.findUniqueOrThrow({ where: { id: schoolId }, select: { settings: true } });
     return ((school.settings ?? {}) as Record<string, unknown>).onlineAdmissions === true;
+  }
+
+  /** AI features (settings.ai). */
+  async ai(schoolId: string): Promise<AiSettings> {
+    const school = await this.prisma.school.findUniqueOrThrow({ where: { id: schoolId }, select: { settings: true } });
+    const a = (((school.settings ?? {}) as Record<string, unknown>).ai ?? {}) as Record<string, unknown>;
+    return {
+      assistantEnabled: a.assistantEnabled !== false,
+      assistantDailyLimit: num(a.assistantDailyLimit, 30, 0, 1000),
+      insightsEnabled: a.insightsEnabled !== false,
+    };
   }
 
   async today(schoolId: string): Promise<Date> {

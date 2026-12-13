@@ -22,7 +22,7 @@ const readAll: Permission[] = [
 const staffSelf: Grant[] = [['hr.leave:apply', 'OWN'], ['hr.leave:read', 'OWN'], ['hr.attendance:read', 'OWN']];
 const staffSelfApply: Grant[] = [['hr.leave:apply', 'OWN']];
 
-// Phase 2, 3 and 4 grants are mirrored in prisma/migrations/20261208030000_portals, 20261213150000_fees and 20261214090000_management for
+// Phase 2, 3, 4 and 5 grants are mirrored in prisma/migrations/20261208030000_portals, 20261213150000_fees, 20261214090000_management and 20261215090000_ai for
 // schools provisioned before that migration. Keep the two in step.
 
 /**
@@ -46,7 +46,8 @@ export const SYSTEM_ROLES: SystemRoleDefinition[] = [
     name: 'Principal',
     description: 'Academic and administrative overview',
     grants: [...readAll, 'audit:read', 'academics:manage', 'assignments:manage', 'exams:publish', 'hr.leave:approve', 'announcements:manage',
-      'timetable:manage', 'student_leave:review', 'admissions:manage', ...staffSelfApply],
+      'timetable:manage', 'student_leave:review', 'admissions:manage', ...staffSelfApply,
+      'ai.assistant:use', 'ai.insights:read', 'ai.analytics:read'],
   },
   {
     key: 'ACADEMIC_COORDINATOR',
@@ -54,7 +55,8 @@ export const SYSTEM_ROLES: SystemRoleDefinition[] = [
     description: 'Curriculum and academic management',
     grants: ['school.settings:read', 'dashboard:read', 'academics:read', 'academics:manage', 'grading:read', 'grading:manage',
       'assignments:manage', 'staff:read', 'students:read', 'guardians:read', 'attendance:read', 'homework:read', 'exams:read',
-      'timetable:read', 'timetable:manage', 'materials:read', 'materials:manage', 'announcements:read', 'remarks:read', ...staffSelf],
+      'timetable:read', 'timetable:manage', 'materials:read', 'materials:manage', 'announcements:read', 'remarks:read', ...staffSelf,
+      'ai.assistant:use', 'ai.insights:read', 'ai.analytics:read', 'ai:manage'],
   },
   {
     key: 'ACCOUNTANT',
@@ -101,7 +103,8 @@ export const SYSTEM_ROLES: SystemRoleDefinition[] = [
       ['materials:read', 'ASSIGNED'], ['materials:manage', 'ASSIGNED'],
       ['student_leave:read', 'ASSIGNED'], ['student_leave:review', 'ASSIGNED'],
       ['remarks:read', 'ASSIGNED'], ['remarks:manage', 'ASSIGNED'],
-      ...staffSelf, ['library:read', 'OWN'], ['transport:read', 'ASSIGNED']],
+      ...staffSelf, ['library:read', 'OWN'], ['transport:read', 'ASSIGNED'],
+      ['ai.assistant:use', 'ASSIGNED'], ['ai.insights:read', 'ASSIGNED']],
   },
   {
     key: 'EXAM_COORDINATOR',
@@ -116,7 +119,7 @@ export const SYSTEM_ROLES: SystemRoleDefinition[] = [
     grants: ['school.settings:read', 'academics:read', 'grading:read', ['students:read', 'OWN'],
       ['attendance:read', 'OWN'], ['homework:read', 'OWN'], ['exams:read', 'OWN'],
       ['timetable:read', 'OWN'], ['materials:read', 'OWN'], ['homework:submit', 'OWN'], 'announcements:read', ['remarks:read', 'OWN'],
-      ['library:read', 'OWN'], ['transport:read', 'OWN']],
+      ['library:read', 'OWN'], ['transport:read', 'OWN'], ['ai.assistant:use', 'OWN']],
   },
   {
     key: 'GUARDIAN',

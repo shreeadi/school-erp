@@ -6,6 +6,7 @@
  * school's time zone so the demo always looks current.
  */
 import { fakerEN_IN as faker } from '@faker-js/faker';
+import { CHAPTER_NOTES } from './seed-notes.js';
 import { createHash } from 'node:crypto';
 
 type Tx = import('../src/prisma/tenant-db.service.js').Tx;
@@ -213,7 +214,8 @@ export async function seedPortals(db: TenantDb, storage: StorageService, schoolI
               sections: { createMany: { data: gSections.map((s) => ({ sectionId: s.id })) } },
             },
           });
-          const pdf = makePdf(`${gs.subject.name}: ${chapter}`, [`${g.name}, academic year ${year.name}`, '', 'Key points', '1. Read the chapter once before class.', '2. Note down new words and their meanings.', '3. Try the solved examples, then the exercise.', '', 'This is synthetic demo content.']);
+          const notes = CHAPTER_NOTES[chapter] ?? ['1. Read the chapter once before class.', '2. Note down new words and their meanings.', '3. Try the solved examples, then the exercise.'];
+          const pdf = makePdf(`${gs.subject.name}: ${chapter}`, [`${g.name}, academic year ${year.name}`, '', 'Key points', ...notes, '', 'This is synthetic demo content.']);
           const key = storage.newKey(schoolId, 'pdf');
           await storage.put(key, pdf, 'application/pdf');
           await tx.storedFile.create({ data: { schoolId, storageKey: key, originalName: `${gs.subject.code}-${chapter.replace(/[^A-Za-z0-9]+/g, '-')}.pdf`, contentType: 'application/pdf', sizeBytes: pdf.length, sha256: createHash('sha256').update(pdf).digest('hex'), uploadedById: teacherUser.userId, materialId: m.id } });

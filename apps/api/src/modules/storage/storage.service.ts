@@ -3,7 +3,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import type { Readable } from 'node:stream';
 import { loadConfig, type StorageConfig } from '../../config/env.js';
@@ -44,6 +44,16 @@ export class StorageService {
     const path = this.localPath(key);
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, body, { flag: 'wx', mode: 0o640 });
+  }
+
+  /** The whole object, for server-side processing (indexing study materials for the AI assistant). */
+  async read(key: string): Promise<Buffer> {
+    if (this.cfg.driver === 's3') {
+      const res = await this.client().send(new GetObjectCommand({ Bucket: this.cfg.s3.bucket, Key: key }));
+      if (!res.Body) throw new NotFoundException('File not found');
+      return Buffer.from(await res.Body.transformToByteArray());
+    }
+    return readFile(this.localPath(key)).catch(() => { throw new NotFoundException('File not found'); });
   }
 
   async remove(key: string) {
