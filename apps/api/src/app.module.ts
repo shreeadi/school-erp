@@ -9,6 +9,7 @@ import { AttendanceModule } from './modules/attendance/attendance.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { CommunicationModule } from './modules/communication/communication.module.js';
 import { ExamsModule } from './modules/exams/exams.module.js';
+import { FeesModule } from './modules/fees/fees.module.js';
 import { LearningModule } from './modules/learning/learning.module.js';
 import { PortalModule } from './modules/portal/portal.module.js';
 import { StorageModule } from './modules/storage/storage.module.js';
@@ -44,6 +45,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     LearningModule,
     ExamsModule,
     CommunicationModule,
+    FeesModule,
     PortalModule,
     AiModule,
     JobsModule.register(),

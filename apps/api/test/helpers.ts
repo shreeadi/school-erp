@@ -10,7 +10,7 @@ export interface TestServer { app: INestApplication; base: string }
 
 export async function startServer(): Promise<TestServer> {
   const { createApp } = await import('../src/bootstrap.js');
-  const app = await createApp({ logger: false });
+  const app = await createApp({ logger: process.env.TEST_API_LOGS === '1' });
   await app.listen(0, '127.0.0.1');
   const { port } = app.getHttpServer().address() as AddressInfo;
   return { app, base: `http://127.0.0.1:${port}` };

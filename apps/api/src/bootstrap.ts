@@ -11,7 +11,11 @@ import { loadConfig, SESSION_COOKIE } from './config/env.js';
 
 export async function createApp(options: { logger?: boolean } = {}): Promise<INestApplication> {
   const cfg = loadConfig();
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: options.logger === false ? false : undefined });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    logger: options.logger === false ? false : undefined,
+    // The raw body is kept for signature checks on payment webhooks.
+    rawBody: true,
+  });
   app.set('trust proxy', 1);
   app.use(helmet());
   app.use(cookieParser());

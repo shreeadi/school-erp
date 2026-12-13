@@ -3,6 +3,7 @@ import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentSchoolActor } from '../../common/decorators.js';
 import { addDays, isoDate, isoWeekday } from '../../common/dates.js';
 import type { SchoolActor } from '../../common/request-context.js';
+import { balanceDue } from '../fees/fee-math.js';
 import { TenantDb, type Tx } from '../../prisma/tenant-db.service.js';
 import { AccessScopeService } from '../access/access-scope.service.js';
 import { SchoolSettingsService } from '../access/school-settings.service.js';
@@ -136,6 +137,19 @@ export class PortalController {
         });
       }
 
+      // Fees: what is due, only for those who may see this student's fees (parents, the office).
+      let fees = null;
+      if (enr && this.scope.has(a, 'fees:read') && (await tx.student.count({ where: { AND: [{ id: studentId }, this.scope.studentWhere(a, 'fees:read')] } }))) {
+        const open = await tx.feeInvoice.findMany({ where: { studentId, academicYearId: enr.academicYearId, status: { in: ['DUE', 'PARTIAL'] } }, orderBy: { dueDate: 'asc' } });
+        const owed = open.map((i) => ({ i, bal: balanceDue(i, today) })).filter((x) => x.bal > 0);
+        const next = owed[0];
+        fees = {
+          duePaise: owed.reduce((n, x) => n + x.bal, 0),
+          overduePaise: owed.filter((x) => today > x.i.dueDate).reduce((n, x) => n + x.bal, 0),
+          nextDue: next ? { invoiceId: next.i.id, title: next.i.title, dueDate: next.i.dueDate, balancePaise: next.bal, overdue: today > next.i.dueDate } : null,
+        };
+      }
+
       const remarks = this.scope.has(a, 'remarks:read')
         ? await tx.studentRemark.findMany({ where: { studentId, ...(a.userType === 'STAFF' ? {} : { sharedWithFamily: true }) }, orderBy: { createdAt: 'desc' }, take: 3, select: { id: true, category: true, text: true, createdAt: true, staff: { select: { user: { select: { fullName: true } } } } } })
         : [];
@@ -143,7 +157,7 @@ export class PortalController {
       return {
         student: { ...student, guardians: a.userType === 'STAFF' || this.scope.has(a, 'guardians:read') ? student.guardians : [] },
         enrollment: enr ? { academicYear: enr.academicYear.name, section: { id: enr.section.id, label: `${enr.section.grade.name} ${enr.section.name}` }, rollNumber: enr.rollNumber, classTeacher: classTeacher?.user ?? null } : null,
-        date: isoDate(today), attendance, homework, upcomingExams, results, todayClasses: today_, remarks,
+        date: isoDate(today), attendance, homework, upcomingExams, results, todayClasses: today_, remarks, fees,
         ...(await this.notices(tx, a)),
       };
     });
@@ -271,8 +285,17 @@ export class PortalController {
         attendance30Days: tally(thirty.map((r) => r.status)),
         exams,
         pendingLeave: this.scope.has(a, 'student_leave:read', 'ALL') ? await tx.studentLeaveRequest.count({ where: { status: 'PENDING' } }) : null,
+        fees: this.scope.has(a, 'fees:read', 'ALL') ? await this.feeSnapshot(tx, today) : null,
         ...(await this.notices(tx, a)),
       };
     });
+  }
+
+  /** Collected today and in the last 30 days, and what is overdue, for the current year. */
+  private async feeSnapshot(tx: Tx, today: Date) {
+    const sum = async (from: Date) => (await tx.feePayment.aggregate({ where: { status: 'SUCCESS', paidAt: { gte: from } }, _sum: { amountPaise: true } }))._sum.amountPaise ?? 0;
+    const open = await tx.feeInvoice.findMany({ where: { academicYear: { isCurrent: true }, status: { in: ['DUE', 'PARTIAL'] }, dueDate: { lt: today } } });
+    const overdue = open.map((i) => balanceDue(i, today)).filter((b) => b > 0);
+    return { collectedTodayPaise: await sum(today), collected30DaysPaise: await sum(addDays(today, -29)), overduePaise: overdue.reduce((n, b) => n + b, 0), overdueInvoices: overdue.length };
   }
 }

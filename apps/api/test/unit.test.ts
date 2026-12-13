@@ -179,3 +179,81 @@ describe('system roles', async () => {
     }
   });
 });
+
+describe('fee arithmetic', async () => {
+  const { applyConcessions, balanceDue, daysOverdue, formatInr, lateFeeDue, receiptNumber, statusFor } = await import('../src/modules/fees/fee-math.js');
+  const { dateOnly } = await import('../src/common/dates.js');
+  const lines = [{ feeHeadId: 'tuition', amountPaise: 1_000_000 }, { feeHeadId: 'lab', amountPaise: 50_000 }];
+
+  it('applies percent concessions to matching heads, rounding down to the paisa', () => {
+    assert.deepEqual(applyConcessions(lines, [{ feeHeadId: 'tuition', type: 'PERCENT', value: 50 }]), [500_000, 0]);
+    assert.deepEqual(applyConcessions(lines, [{ feeHeadId: null, type: 'PERCENT', value: 10 }]), [100_000, 5_000]);
+    assert.deepEqual(applyConcessions([{ feeHeadId: 'x', amountPaise: 999 }], [{ feeHeadId: null, type: 'PERCENT', value: 33 }]), [329], '329.67 rounds down');
+    assert.deepEqual(applyConcessions(lines, [{ feeHeadId: null, type: 'PERCENT', value: 100 }]), [1_000_000, 50_000]);
+  });
+
+  it('spreads fixed amounts over matching lines, after percentages, never below zero', () => {
+    assert.deepEqual(applyConcessions(lines, [{ feeHeadId: null, type: 'AMOUNT', value: 20_000 }]), [20_000, 0]);
+    assert.deepEqual(applyConcessions(lines, [{ feeHeadId: 'lab', type: 'AMOUNT', value: 80_000 }]), [0, 50_000], 'capped at the line');
+    assert.deepEqual(applyConcessions(lines, [{ feeHeadId: null, type: 'AMOUNT', value: 2_000_000 }]), [1_000_000, 50_000]);
+    assert.deepEqual(
+      applyConcessions(lines, [{ feeHeadId: null, type: 'AMOUNT', value: 600_000 }, { feeHeadId: 'tuition', type: 'PERCENT', value: 50 }]),
+      [1_000_000, 50_000],
+      '50% of tuition first (500000), then 600000 fills the remaining 500000 of tuition and all 50000 of lab',
+    );
+    assert.deepEqual(applyConcessions(lines, []), [0, 0]);
+  });
+
+  const inv = (over: Partial<Parameters<typeof lateFeeDue>[0]> = {}) => ({
+    dueDate: dateOnly('2026-12-01'), netPaise: 100_000, paidPaise: 0, status: 'DUE' as const,
+    lateFeeRulePaise: 5_000, lateFeeGraceDays: 3, lateFeeChargedPaise: 0, lateFeeWaived: false, ...over,
+  });
+
+  it('charges the late fee only after the grace period, once', () => {
+    assert.equal(lateFeeDue(inv(), dateOnly('2026-12-04')), 0, 'last day of grace');
+    assert.equal(lateFeeDue(inv(), dateOnly('2026-12-05')), 5_000);
+    assert.equal(lateFeeDue(inv(), dateOnly('2027-03-01')), 5_000, 'flat, not per day');
+    assert.equal(lateFeeDue(inv({ lateFeeWaived: true }), dateOnly('2026-12-20')), 0);
+    assert.equal(lateFeeDue(inv({ status: 'PAID' }), dateOnly('2026-12-20')), 0);
+    assert.equal(lateFeeDue(inv({ status: 'PAID', lateFeeChargedPaise: 5_000 }), dateOnly('2026-12-20')), 5_000, 'locked in once charged');
+    assert.equal(lateFeeDue(inv({ status: 'CANCELLED' }), dateOnly('2026-12-20')), 0);
+    assert.equal(lateFeeDue(inv({ lateFeeRulePaise: 0 }), dateOnly('2026-12-20')), 0);
+  });
+
+  it('works out the balance, status and days overdue', () => {
+    assert.equal(balanceDue(inv({ paidPaise: 40_000 }), dateOnly('2026-12-10')), 65_000);
+    assert.equal(balanceDue(inv({ paidPaise: 200_000 }), dateOnly('2026-12-10')), 0, 'never negative');
+    assert.equal(balanceDue(inv({ status: 'CANCELLED' }), dateOnly('2026-12-10')), 0);
+    assert.equal(statusFor(100_000, 5_000, 0), 'DUE');
+    assert.equal(statusFor(100_000, 5_000, 100_000), 'PARTIAL', 'the late fee is still owed');
+    assert.equal(statusFor(100_000, 5_000, 105_000), 'PAID');
+    assert.equal(statusFor(0, 0, 0), 'PAID');
+    assert.equal(daysOverdue(inv(), dateOnly('2026-12-11')), 10);
+    assert.equal(daysOverdue(inv(), dateOnly('2026-11-30')), 0);
+    assert.equal(daysOverdue(inv({ paidPaise: 105_000 }), dateOnly('2026-12-11')), 0);
+  });
+
+  it('formats receipts and rupees', () => {
+    assert.equal(receiptNumber('2026-27', 42), 'RCPT/2026-27/000042');
+    assert.equal(receiptNumber('Year 2026 / A', 1), 'RCPT/Year2026A/000001');
+    assert.equal(formatInr(12_345_678), '₹1,23,456.78');
+  });
+});
+
+describe('Razorpay signatures', async () => {
+  const { createHmac } = await import('node:crypto');
+  const { hmacHexMatches } = await import('../src/modules/fees/razorpay.gateway.js');
+  const sig = (secret: string, msg: string) => createHmac('sha256', secret).update(msg).digest('hex');
+
+  it('accepts only the exact HMAC-SHA256 hex digest', () => {
+    const good = sig('secret', 'order_1|pay_1');
+    assert.equal(hmacHexMatches('secret', 'order_1|pay_1', good), true);
+    assert.equal(hmacHexMatches('secret', 'order_1|pay_1', good.toUpperCase()), true, 'hex case does not matter');
+    assert.equal(hmacHexMatches('secret', 'order_1|pay_2', good), false);
+    assert.equal(hmacHexMatches('other', 'order_1|pay_1', good), false);
+    assert.equal(hmacHexMatches('secret', 'order_1|pay_1', good.slice(0, 62)), false);
+    assert.equal(hmacHexMatches('secret', 'order_1|pay_1', 'zz'), false);
+    assert.equal(hmacHexMatches('secret', 'order_1|pay_1', ''), false);
+    assert.equal(hmacHexMatches('', 'order_1|pay_1', sig('', 'order_1|pay_1')), false, 'an unset secret never verifies');
+  });
+});

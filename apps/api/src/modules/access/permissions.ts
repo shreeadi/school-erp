@@ -56,10 +56,13 @@ export const PERMISSIONS = {
   'remarks:read': 'View teacher remarks on students',
   'remarks:manage': 'Add teacher remarks on students',
 
-  // Later phases
-  'fees:read': 'View fee structures and dues',
-  'fees:manage': 'Configure fees, concessions and refunds',
+  // Fees (phase 3)
+  'fees:read': 'View fee structures, invoices, dues and receipts',
+  'fees:manage': 'Configure fees, concessions, waivers and refunds',
   'fees:collect': 'Record and reconcile payments',
+  'fees:pay': 'Pay fees online',
+
+  // Later phases
   'hr.leave:read': 'View leave applications',
   'hr.leave:approve': 'Approve or reject leave',
   'library:manage': 'Manage the library',
