@@ -8,10 +8,9 @@ import { TenantDb, type Tx } from '../../prisma/tenant-db.service.js';
 import { AccessScopeService } from '../access/access-scope.service.js';
 import { SchoolSettingsService } from '../access/school-settings.service.js';
 import { AuditService } from '../audit/audit.service.js';
-import { formatInr } from '../fees/fee-math.js';
-import { NotificationsService } from '../notifications/notifications.service.js';
 import { AdjustPayslipDto, CreateRunDto, PayRunDto, SalaryDto } from './dto.js';
-import { computePay, lossOfPay, monthLabel, monthRange, type PayLine, workingDates } from './payroll-math.js';
+import { computePay, monthLabel, monthRange, type PayLine, workingDates } from './payroll-math.js';
+import { PayrollService } from './payroll.service.js';
 
 const SALARY_SELECT = {
   id: true, basicPaise: true, effectiveFrom: true, bankName: true, bankAccount: true, ifsc: true, pan: true, updatedAt: true,
@@ -43,7 +42,7 @@ export class PayrollController {
     private readonly scope: AccessScopeService,
     private readonly settings: SchoolSettingsService,
     private readonly audit: AuditService,
-    private readonly notifications: NotificationsService,
+    private readonly payroll: PayrollService,
   ) {}
 
   // ───────── Salaries ─────────
@@ -125,7 +124,7 @@ export class PayrollController {
       if (await tx.payrollRun.findUnique({ where: { schoolId_month: { schoolId: a.schoolId, month: dto.month } } })) throw new ConflictException(`Payroll for ${monthLabel(dto.month)} already exists`);
       const cfg = await this.settings.get(a.schoolId);
       const run = await tx.payrollRun.create({ data: { schoolId: a.schoolId, month: dto.month, workingDays: workingDates(dto.month, cfg.workingDays).length, createdById: a.userId } });
-      const result = await this.compute(tx, a.schoolId, run.id, dto.month, cfg.workingDays);
+      const result = await this.payroll.compute(tx, a.schoolId, run.id, dto.month, cfg.workingDays);
       await this.audit.record(tx, { schoolId: a.schoolId, action: 'payroll.run_prepared', entityType: 'payroll_run', entityId: run.id, metadata: { month: dto.month, staff: result.staffCount } });
       return this.runDetail(tx, run.id);
     }, { timeoutMs: 60_000 });
@@ -146,7 +145,7 @@ export class PayrollController {
     this.scope.requireAll(a, 'payroll:manage');
     return this.db.run(async (tx) => {
       const run = await this.draft(tx, id);
-      await this.compute(tx, a.schoolId, id, run.month, (await this.settings.get(a.schoolId)).workingDays);
+      await this.payroll.compute(tx, a.schoolId, id, run.month, (await this.settings.get(a.schoolId)).workingDays);
       await this.audit.record(tx, { schoolId: a.schoolId, action: 'payroll.run_recalculated', entityType: 'payroll_run', entityId: id });
       return this.runDetail(tx, id);
     }, { timeoutMs: 60_000 });
@@ -164,7 +163,7 @@ export class PayrollController {
       const run = await this.draft(tx, slip.runId);
       await tx.payslip.update({ where: { id }, data: { note: dto.note ?? null } });
       const manual: PayLine[] = dto.adjustments.map((x) => ({ kind: x.kind, name: x.name.trim(), amountPaise: x.amountPaise, manual: true }));
-      await this.compute(tx, a.schoolId, run.id, run.month, (await this.settings.get(a.schoolId)).workingDays, { staffId: slip.staffId, manual });
+      await this.payroll.compute(tx, a.schoolId, run.id, run.month, (await this.settings.get(a.schoolId)).workingDays, { staffId: slip.staffId, manual });
       await this.audit.record(tx, { schoolId: a.schoolId, action: 'payroll.payslip_adjusted', entityType: 'payslip', entityId: id, metadata: { adjustments: dto.adjustments.length } });
       return presentSlip(await tx.payslip.findUniqueOrThrow({ where: { id }, select: SLIP_SELECT }));
     });
@@ -178,18 +177,8 @@ export class PayrollController {
     this.scope.requireAll(a, 'payroll:manage');
     return this.db.run(async (tx) => {
       const run = await this.draft(tx, id);
-      // Re-read before locking so the slips match today's records.
-      await this.compute(tx, a.schoolId, id, run.month, (await this.settings.get(a.schoolId)).workingDays);
-      const slips = await tx.payslip.findMany({ where: { runId: id }, select: { id: true, netPaise: true, lines: true, staff: { select: { userId: true } } } });
-      if (!slips.length) throw new BadRequestException('There is nobody to pay: set salaries first');
-      await tx.payrollRun.update({ where: { id }, data: { status: 'FINALISED', finalisedAt: new Date(), finalisedById: a.userId } });
-      // Library fines deducted here are settled: the library will not deduct them again.
-      for (const s of slips) {
-        const loanIds = (s.lines as unknown as PayLine[]).flatMap((l) => l.loanIds ?? []);
-        if (loanIds.length) await tx.libraryLoan.updateMany({ where: { id: { in: loanIds }, payslipId: null }, data: { payslipId: s.id } });
-        await this.notifications.notify(tx, a.schoolId, { userIds: [s.staff.userId], template: 'payroll.payslip', params: { month: monthLabel(run.month), net: formatInr(s.netPaise) }, link: `/payroll/payslips/${s.id}`, dedupeKey: `payslip:${s.id}` });
-      }
-      await this.audit.record(tx, { schoolId: a.schoolId, action: 'payroll.run_finalised', entityType: 'payroll_run', entityId: id, metadata: { month: run.month, staff: slips.length } });
+      const staff = await this.payroll.finalise(tx, a.schoolId, run, a.userId);
+      await this.audit.record(tx, { schoolId: a.schoolId, action: 'payroll.run_finalised', entityType: 'payroll_run', entityId: id, metadata: { month: run.month, staff } });
       return this.runDetail(tx, id);
     }, { timeoutMs: 60_000 });
   }
@@ -287,50 +276,5 @@ export class PayrollController {
       await tx.staffProfile.findMany({ where: { isActive: true, salary: null }, select: { id: true, employeeCode: true, user: { select: { fullName: true } } } }),
     ];
     return { ...run, monthLabel: monthLabel(run.month), payslips: slips.map(presentSlip), withoutSalary: missing.map((m) => ({ staffId: m.id, employeeCode: m.employeeCode, name: m.user.fullName })) };
-  }
-
-  /**
-   * (Re)computes payslips of a draft run for every active staff member with a
-   * salary, or only `only.staffId`. Manual adjustments are kept unless `only.manual` replaces them.
-   */
-  private async compute(tx: Tx, schoolId: string, runId: string, month: string, workingDays: number[], only?: { staffId: string; manual: PayLine[] }) {
-    const { start, end } = monthRange(month);
-    const dates = workingDates(month, workingDays);
-    const staff = await tx.staffProfile.findMany({
-      where: { isActive: true, salary: { isNot: null }, ...(only ? { id: only.staffId } : {}) },
-      select: {
-        id: true, dateOfJoining: true,
-        salary: { select: { basicPaise: true, lines: { orderBy: { sortOrder: 'asc' } } } },
-        attendance: { where: { date: { gte: start, lte: end } }, select: { date: true, status: true } },
-        leaveRequests: { where: { status: 'APPROVED', leaveType: { isPaid: false }, fromDate: { lte: end }, toDate: { gte: start } }, select: { fromDate: true, toDate: true, halfDay: true } },
-        libraryLoans: { where: { returnedOn: { not: null, lte: end }, finePaise: { gt: 0 }, fineWaived: false, payslipId: null }, select: { id: true, finePaise: true } },
-        payslips: { where: { runId }, select: { id: true, lines: true } },
-      },
-    });
-    const keep = new Set(staff.map((s) => s.id));
-    if (!only) await tx.payslip.deleteMany({ where: { runId, staffId: { notIn: [...keep] } } });
-    for (const s of staff) {
-      const lop = lossOfPay({ workingDates: dates, joiningDate: s.dateOfJoining, attendance: s.attendance, unpaidLeave: s.leaveRequests });
-      const existing = s.payslips[0];
-      const manual = only ? only.manual : ((existing?.lines as unknown as PayLine[] | undefined) ?? []).filter((l) => l.manual);
-      const fines = s.libraryLoans.reduce((n, l) => n + l.finePaise, 0);
-      const extra: PayLine[] = [...manual, ...(fines ? [{ kind: 'DEDUCTION' as const, name: 'Library fines', amountPaise: fines, loanIds: s.libraryLoans.map((l) => l.id) }] : [])];
-      const pay = computePay({
-        basicPaise: s.salary!.basicPaise, workingDays: lop.workingDays, paidDays: lop.paidDays, extra,
-        lines: s.salary!.lines.map((l) => ({ kind: l.kind, name: l.name, amountPaise: l.amountPaise, percentOfBasic: l.percentOfBasic === null ? null : Number(l.percentOfBasic) })),
-      });
-      const data = {
-        workingDays: lop.workingDays, paidDays: lop.paidDays, lopDays: lop.lopDays, lopDetail: lop.detail,
-        grossPaise: pay.grossPaise, deductionsPaise: pay.deductionsPaise, netPaise: pay.netPaise, lines: pay.lines as unknown as Prisma.InputJsonValue,
-      };
-      if (existing) await tx.payslip.update({ where: { id: existing.id }, data });
-      else await tx.payslip.create({ data: { schoolId, runId, staffId: s.id, ...data } });
-    }
-    const totals = await tx.payslip.aggregate({ where: { runId }, _sum: { grossPaise: true, deductionsPaise: true, netPaise: true }, _count: { _all: true } });
-    await tx.payrollRun.update({
-      where: { id: runId },
-      data: { workingDays: dates.length, staffCount: totals._count._all, grossPaise: totals._sum.grossPaise ?? 0, deductionsPaise: totals._sum.deductionsPaise ?? 0, netPaise: totals._sum.netPaise ?? 0 },
-    });
-    return { staffCount: totals._count._all };
   }
 }

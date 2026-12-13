@@ -304,7 +304,7 @@ function SalaryForm({ r, onSaved, onCancel }: { r: SalaryRow; onSaved: () => voi
       <div className="space-y-2">
         <div className="text-sm font-medium">Allowances and deductions</div>
         {lines.map((l, i) => (
-          <div key={i} className="grid grid-cols-[9rem_1fr_10rem_8rem_auto] items-center gap-2">
+          <div key={i} className="grid grid-cols-[9rem_1fr_11rem_8rem_auto] items-center gap-2">
             <Select aria-label="Kind" value={l.kind} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, kind: e.target.value as 'EARNING' | 'DEDUCTION' } : x)))}><option value="EARNING">Earning</option><option value="DEDUCTION">Deduction</option></Select>
             <Input aria-label="Name" value={l.name} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
             <Select aria-label="How" value={l.mode} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, mode: e.target.value as 'fixed' | 'percent' } : x)))}><option value="fixed">Fixed ₹ a month</option><option value="percent">% of basic</option></Select>

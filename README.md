@@ -2,7 +2,7 @@
 
 A multi-tenant, AI-ready school management platform for schools of any board (CBSE, ICSE, State Boards, IB, Cambridge or a custom structure). One deployment serves many schools; each school's data is isolated in the database itself.
 
-This repository holds the **foundation phase** (tenancy, security, the configurable academic structure and core people records), **phase 2** (student, teacher and parent portals), **phase 3** (fees with Razorpay) **phase 4** (HR, library, transport and admissions) and **phase 5** (the AI layer: study assistant, class insights and school analytics).
+This repository holds the complete roadmap: the **foundation** (tenancy, security, the configurable academic structure and core people records), **phase 2** (student, teacher and parent portals), **phase 3** (fees with Razorpay), **phase 4** (HR, library, transport and admissions), **phase 5** (the AI layer: study assistant, class insights and school analytics), **phase 6** (notifications by email, SMS and WhatsApp, and a multilingual interface) and **phase 7** (payroll, transport fees and library fines through the fee desk).
 
 ## What's in the foundation
 
@@ -58,6 +58,30 @@ Demo data: staff leave and three weeks of staff attendance, 36 library titles wi
 | **School analytics** | Principal, academic coordinator, admin | Weekly attendance, attendance by class, the latest exam by class and subject, students flagged per class, and (only for roles that already see them) fees, admissions, library and staff figures. An AI briefing is written from aggregates only, never names. |
 
 The AI service works without any API key: embeddings default to a local hashing model (`EMBEDDING_PROVIDER=local`), and without `LLM_API_KEY` the assistant returns the best matching passages (extractive mode) and summaries are skipped. Set `LLM_API_KEY` (Anthropic) to turn on written answers and summaries; `LLM_MODEL` defaults to `claude-opus-5-5`. For better retrieval set `EMBEDDING_PROVIDER=voyage` and `VOYAGE_API_KEY`, then re-index from **School analytics > AI settings**. School settings key `ai`: `assistantEnabled`, `assistantDailyLimit`, `insightsEnabled`. Every summary and re-index is written to the audit log.
+
+## Phase 6: notifications and languages
+
+| Feature | What works |
+|---|---|
+| **In-app inbox** | Every user has a Notifications page with an unread badge in the sidebar: notices, absences, homework, published results, leave decisions, fee receipts, new charges, fee and library reminders, payslips. Mark one or all as read. |
+| **Email, SMS and WhatsApp** | Each notification is also queued per channel through an outbox (`notification_deliveries`) and sent by a BullMQ job every 15 seconds, with retries after 1, 5 and 30 minutes (four tries). Drivers: email `smtp`, SMS `twilio`, WhatsApp `twilio` or `meta` (Cloud API template). `log` prints to the API log, `none` skips. The office picks which channels each kind of message uses (**Notifications → School channels**), can send a test, sees a delivery log and can retry failures. |
+| **Reminders** | A daily job at 9:00 (school time) reminds families of fees due within 3 days and overdue fees (weekly), and borrowers of library books due tomorrow or overdue. Settings key `notifications.reminders`. |
+| **Personal choices** | Each user can turn off a category per channel (for example homework by SMS) and choose a language. |
+| **Languages** | English, हिन्दी, தமிழ், ಕನ್ನಡ and मराठी for the app's navigation, sign-in, dashboards and notifications, and for every message sent. The choice is saved to the account; the school's language is the default. Dates use the chosen language with Latin digits. |
+
+Environment: `EMAIL_DRIVER`, `SMS_DRIVER`, `WHATSAPP_DRIVER` (default `log` in development and `none` in production unless set), `SMTP_*`, `TWILIO_*`, `WHATSAPP_*`, `APP_URL` for links. See `apps/api/.env.example`.
+
+## Phase 7: payroll, transport fees and library fines
+
+| Module | Who | What works |
+|---|---|---|
+| **Salaries** | HR manager, accountant, admin | Basic pay plus allowances and deductions, each a fixed amount or a percentage of basic (HRA, PF, professional tax…), bank account, IFSC and PAN. Nobody sets their own salary. |
+| **Monthly payroll** | HR manager, accountant, admin (principal reads) | Prepare a month as a draft: working days from the school week, loss of pay from staff attendance (absent = 1 day, half day = ½), approved **unpaid** leave and days before joining. Basic and fixed allowances are prorated; percentage lines follow the basic earned; fixed deductions are not prorated; net pay never goes below zero. Add one-off lines (bonus, arrears, advance recovery), recalculate after attendance changes, then **finalise** (locked; every staff member is notified) and **mark paid**. A bank transfer CSV for bulk salary payments. |
+| **Payslips** | Every staff member | My payslips with a printable payslip (earnings, deductions, loss-of-pay breakdown, masked bank account). Drafts are never shown to staff. |
+| **Transport fees** | Accountant (billing), transport manager (fees per route) | A fee per term on each route, with an optional fee per stop for distance-based pricing. Billing terms (e.g. Apr–Sep, Oct–Mar) raise one invoice per student with a seat, with concessions applied; safe to re-run after new seats. Families are told and pay at the fee desk or online like any fee. Giving up a seat cancels transport invoices not yet due. |
+| **Library fines** | Librarian, accountant | When a student returns a book late (or loses it, with an optional lost-copy charge), the fine becomes a fee invoice the family pays at the fee desk or online. A staff member's fine is deducted in the next payroll and marked settled. The library shows where each fine went. |
+
+School settings: `library.billFinesToFees` (default true) and `library.lostCopyChargePaise` (default 0). Demo data: salaries for every staff member, last month's payroll paid and this month's as a draft, route and stop fees, two transport terms billed (most of Term 1 paid), and library fines billed to families. `accounts@` and `hr@` open payroll; `teacher@` has payslips.
 
 ## Quick start (Docker)
 
@@ -137,9 +161,12 @@ The API suite checks the guarantees that matter most:
 - Transport: capacity (including two seats given at once on the last place), stops with students, and what parents and class teachers can see.
 - Admissions: the public form (off by default, duplicates, no cross-school classes), the pipeline's allowed moves, admitting, and linking a sibling to the existing parent.
 - AI: indexing, citations, class scoping, private conversations, the daily limit, refusals, insight rules, anonymised summaries and who can see analytics, against a real AI service process and a stub of the model API.
+- Notifications: routing and opt-outs, languages, every trigger (notices, absences, homework, results, leave, receipts, reminders), email through a local SMTP server, SMS and WhatsApp through stubs of Twilio and Meta, retries and permanent failures, and that nobody reads another user's or school's notifications.
+- Payroll: working days, loss of pay (each reason, never twice for one day), proration, percentage lines, the zero floor, drafts private to payroll staff, adjustments, finalise locks, bank file, nobody setting their own pay, staff library fines deducted once.
+- Transport fees and library fines: stop and route fees, concessions, re-running a term, cancelling on seat removal, fines billed to families and paid at the desk, waivers, lost-copy charges and switching billing off.
 - CI runs migrations and tests with a schema owner that is not a superuser, as on a managed database, so forced RLS applies to the owner too.
 
-The web app has `pnpm --filter @school-erp/web test` (typecheck plus unit tests for money formatting and assistant answer rendering).
+The web app has `pnpm --filter @school-erp/web test` (typecheck plus unit tests for money formatting, assistant answer rendering and the translations).
 
 ## Repository layout
 

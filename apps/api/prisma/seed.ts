@@ -19,6 +19,8 @@ const { StorageService } = await import('../src/modules/storage/storage.service.
 const { seedPortals } = await import('./seed-portals.js');
 const { seedFees } = await import('./seed-fees.js');
 const { seedManagement } = await import('./seed-management.js');
+const { seedPayroll } = await import('./seed-payroll.js');
+const { PayrollService } = await import('../src/modules/payroll/payroll.service.js');
 const { FeesService } = await import('../src/modules/fees/fees.service.js');
 
 type Tx = import('../src/prisma/tenant-db.service.js').Tx;
@@ -83,6 +85,7 @@ async function seedSchool(s: SchoolSeed) {
     await seedPortalData(s, existing.id, existing.timezone);
     await seedFeeData(s, existing.id, existing.timezone);
     await seedManagementData(s, existing.id, existing.timezone);
+    await seedPayrollData(s, existing.id, existing.timezone);
     return;
   }
   faker.seed(s.seed);
@@ -266,6 +269,18 @@ async function seedSchool(s: SchoolSeed) {
   await seedPortalData(s, schoolId, school.timezone);
   await seedFeeData(s, schoolId, school.timezone);
   await seedManagementData(s, schoolId, school.timezone);
+  await seedPayrollData(s, schoolId, school.timezone);
+}
+
+/** Payroll, transport fees and library fines (phase 7). Runs once per school, also for schools seeded before phase 7. */
+async function seedPayrollData(s: SchoolSeed, schoolId: string, timezone: string) {
+  if (await db.runFor(schoolId, (tx: Tx) => tx.staffSalary.count())) return;
+  await seedPayroll(db, app.get(FeesService), app.get(PayrollService), schoolId, s.seed + 29, timezone, s.domain);
+  const c = await db.runFor(schoolId, async (tx: Tx) => ({
+    salaries: await tx.staffSalary.count(), payslips: await tx.payslip.count(), transport: await tx.feeInvoice.count({ where: { kind: 'TRANSPORT' } }),
+    library: await tx.feeInvoice.count({ where: { kind: 'LIBRARY' } }),
+  }));
+  console.log(`  payroll and fees: ${c.salaries} salaries, ${c.payslips} payslips, ${c.transport} transport invoices, ${c.library} library fine invoices`);
 }
 
 /** HR, library, transport and admissions (phase 4). Runs once per school, also for schools seeded before phase 4. */

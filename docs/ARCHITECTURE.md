@@ -99,7 +99,23 @@ The API signs `{schoolId, userId, roles, exp}` with HMAC-SHA256 using the `AI_SE
 - **Privacy.** The written class summary replaces names with labels (S1, S2…) before calling the model and swaps them back afterwards; the school briefing sends aggregates only. Both are audited (`ai.class_summary`, `ai.school_briefing`). Setting `ai.insightsEnabled` turns insights and analytics off.
 - **Tests.** `apps/api/test/ai.test.ts` starts the real AI service (`AI_TEST_PYTHON`, default `python3`) with a local stub of the Messages API, so requests run end to end through pgvector. `services/ai/tests` cover extraction, chunking, embeddings, search scoping, RLS and the model client with a mock transport.
 
-## Next phases
+## Notifications and languages (phase 6)
 
-1. Notifications (email, SMS, WhatsApp) through BullMQ, and multilingual UI.
-3. Payroll on top of staff attendance and leave, transport fees in the fee structures, and library fines collected through the fee desk.
+- **Outbox.** `NotificationsService.notify` runs inside the caller's transaction: it writes one `notifications` row per user (unique on `(user, dedupe_key)`, so a retried request or a daily job never notifies twice) and one `notification_deliveries` row per channel the school routes that category to, unless the user opted out or has no address. Nothing is sent inside the business transaction.
+- **Dispatch.** A BullMQ repeatable job (every 15 s) claims due deliveries per school with `FOR UPDATE SKIP LOCKED`, sends them through `ChannelSenders` (SMTP via nodemailer, Twilio Messages API, Meta WhatsApp Cloud API) and records the provider id. Temporary failures retry after 1, 5 and 30 minutes; 4xx answers and after four tries are FAILED. The office can retry from the delivery log.
+- **Templates.** `templates.ts` holds every message in five languages (en, hi, ta, kn, mr); a test checks every template has every language and the same placeholders. Dates are formatted per language with Latin digits. SMS and WhatsApp use a shortened text.
+- **Web i18n.** `lib/i18n.ts` holds typed dictionaries (a missing key fails the typecheck). The language comes from the account (`users.locale`), else the device, else the school.
+- **Access.** Everyone reads only their own notifications; `notifications:manage` (admin, principal) sets channels and sees the delivery log. Three tables with forced RLS.
+
+## Payroll, transport fees and library fines (phase 7)
+
+- **Payroll model.** `staff_salaries` (one per staff member) with `staff_salary_lines` (fixed or percent of basic). `payroll_runs` (one per school and month: DRAFT → FINALISED → PAID, a check constraint ties status to its timestamps) with `payslips` that store the computed lines as JSON plus working, paid and loss-of-pay days, so a finalised payslip never changes when salaries or attendance change later.
+- **Rules** live in `payroll-math.ts` (pure, unit tested): each working day loses at most one day, for the largest reason (before joining, unpaid leave, absent, half day); unmarked days and paid leave are paid. `PayrollService.compute` reads salaries, staff attendance, approved unpaid leave and unsettled staff library fines, and keeps manual adjustments across recalculations. `finalise` recomputes, locks, links the fined loans to the payslip (`library_loans.payslip_id`) so they are never deducted twice, and notifies staff.
+- **Fee invoices** now have a `kind`: STRUCTURE (class fees), TRANSPORT (`transport_term_id`, unique per student and term) or LIBRARY (`library_loan_id`, unique). Structure and installment became nullable; reports and the class filter fall back to the student's class for that year. Concessions apply to transport invoices but never to library fines. Payments, receipts, late fees, Razorpay and refunds are unchanged, so every kind is paid the same way.
+- **Transport fee** for a seat = the stop's `term_fee_paise`, else the route's. `FeesService.generateTransportInvoices` creates the TRANSPORT fee head on first use. Removing a seat cancels that student's unpaid transport invoices due today or later.
+- **Access.** `payroll:read` (ALL for HR, accountant, admin, principal; OWN for other staff, i.e. their own finalised payslips and salary) and `payroll:manage` (HR, accountant, admin). Nobody sets or adjusts their own pay. The phase 7 migration grants the same to existing schools (a test compares). Five new tables with forced RLS.
+
+## What could come next
+
+- Real-provider checks: a Razorpay test-mode payment, a real LLM key for the AI layer, and real SMTP/Twilio/WhatsApp accounts (all are behind drivers and tested against stubs).
+- Partial refunds, statutory payroll reports (PF/ESI challans, TDS), and payroll for mid-month salary changes (today the salary in force at the run applies to the whole month).
