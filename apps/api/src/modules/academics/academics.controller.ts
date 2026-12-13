@@ -49,6 +49,9 @@ export class AcademicsController {
   @RequirePermissions('academics:manage')
   updateYear(@CurrentSchoolActor() a: SchoolActor, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateAcademicYearDto) {
     return this.db.run(async (tx) => {
+      const existing = await tx.academicYear.findUnique({ where: { id } });
+      if (!existing) throw new NotFoundException('Academic year not found');
+      if ((date(dto.startDate) ?? existing.startDate) >= (date(dto.endDate) ?? existing.endDate)) throw new BadRequestException('startDate must be before endDate');
       if (dto.isCurrent) await tx.academicYear.updateMany({ where: { isCurrent: true, id: { not: id } }, data: { isCurrent: false } });
       const y = await guardPrisma(tx.academicYear.update({
         where: { id }, data: { name: dto.name, startDate: date(dto.startDate), endDate: date(dto.endDate), isCurrent: dto.isCurrent },

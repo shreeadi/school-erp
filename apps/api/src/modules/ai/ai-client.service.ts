@@ -8,13 +8,23 @@ import { loadConfig } from '../../config/env.js';
  * context is signed here, from the server-side session, so the AI service can
  * trust the school id without ever seeing a browser request.
  */
+export interface TenantContextPayload { schoolId: string; userId: string; roles: string[]; exp: number }
+
+/**
+ * `base64url(JSON payload) + "." + base64url(HMAC-SHA256(body, secret))`. The AI
+ * service verifies exactly this format; services/ai/tests/fixtures holds a token
+ * both test suites check against.
+ */
+export function signTenantContext(payload: TenantContextPayload, secret: string): string {
+  const body = Buffer.from(JSON.stringify({ schoolId: payload.schoolId, userId: payload.userId, roles: payload.roles, exp: payload.exp })).toString('base64url');
+  const mac = createHmac('sha256', secret).update(body).digest('base64url');
+  return `${body}.${mac}`;
+}
+
 @Injectable()
 export class AiClientService {
   signContext(actor: SchoolActor, ttlSeconds = 30): string {
-    const payload = { schoolId: actor.schoolId, userId: actor.userId, roles: actor.roles, exp: Math.floor(Date.now() / 1000) + ttlSeconds };
-    const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
-    const mac = createHmac('sha256', loadConfig().aiServiceToken).update(body).digest('base64url');
-    return `${body}.${mac}`;
+    return signTenantContext({ schoolId: actor.schoolId, userId: actor.userId, roles: actor.roles, exp: Math.floor(Date.now() / 1000) + ttlSeconds }, loadConfig().aiServiceToken);
   }
 
   async get<T>(actor: SchoolActor, path: string): Promise<T> {

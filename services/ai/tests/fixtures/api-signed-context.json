@@ -1,0 +1,14 @@
+{
+  "description": "A tenant context signed exactly as the API signs it (apps/api/src/modules/ai/ai-client.service.ts). Both test suites check against this file, so a change on either side breaks a test.",
+  "secret": "contract-test-secret-that-is-at-least-32-characters",
+  "payload": {
+    "schoolId": "7d1c3f0e-2b8a-4c55-9e61-0a4b2c3d4e5f",
+    "userId": "0f9e8d7c-6b5a-4c3d-8e2f-1a0b9c8d7e6f",
+    "roles": [
+      "TEACHER",
+      "EXAM_COORDINATOR"
+    ],
+    "exp": 2000000000
+  },
+  "token": "eyJzY2hvb2xJZCI6IjdkMWMzZjBlLTJiOGEtNGM1NS05ZTYxLTBhNGIyYzNkNGU1ZiIsInVzZXJJZCI6IjBmOWU4ZDdjLTZiNWEtNGMzZC04ZTJmLTFhMGI5YzhkN2U2ZiIsInJvbGVzIjpbIlRFQUNIRVIiLCJFWEFNX0NPT1JESU5BVE9SIl0sImV4cCI6MjAwMDAwMDAwMH0.6lUPTpD-EnG3Jk4ALoMTkOZHPsN5RaGj38ldD8mmBIQ"
+}
