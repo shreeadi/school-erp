@@ -74,6 +74,12 @@ export const PERMISSIONS = {
   'transport:manage': 'Manage transport routes and vehicles',
   'admissions:read': 'View admission enquiries and applications',
   'admissions:manage': 'Process admission applications',
+
+  // AI layer (phase 5)
+  'ai.assistant:use': 'Ask the study assistant about shared study materials',
+  'ai.insights:read': 'See which students need attention, from attendance, marks and homework',
+  'ai.analytics:read': 'See school analytics and the AI briefing',
+  'ai:manage': 'Turn AI features on or off and index study materials',
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;

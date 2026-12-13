@@ -2,7 +2,7 @@
 
 A multi-tenant, AI-ready school management platform for schools of any board (CBSE, ICSE, State Boards, IB, Cambridge or a custom structure). One deployment serves many schools; each school's data is isolated in the database itself.
 
-This repository holds the **foundation phase** (tenancy, security, the configurable academic structure and core people records), **phase 2** (student, teacher and parent portals), **phase 3** (fees with Razorpay) and **phase 4** (HR, library, transport and admissions). The AI features come next.
+This repository holds the **foundation phase** (tenancy, security, the configurable academic structure and core people records), **phase 2** (student, teacher and parent portals), **phase 3** (fees with Razorpay) **phase 4** (HR, library, transport and admissions) and **phase 5** (the AI layer: study assistant, class insights and school analytics).
 
 ## What's in the foundation
 
@@ -47,6 +47,17 @@ Every portal feature goes through the same RLS and scoped permissions as the fou
 School settings used by phase 4: `onlineAdmissions` (true/false) and `library` (`loanDaysStudent`, `loanDaysStaff`, `maxBooksStudent`, `maxBooksStaff`, `maxRenewals`, `finePerDayPaise`, `fineCapPaise`). `PUBLIC_FORM_RATE_LIMIT` (default 5 per minute per IP) limits the public enquiry form.
 
 Demo data: staff leave and three weeks of staff attendance, 36 library titles with loans (some overdue), four bus routes with about a quarter of students, and 21 admission applications. `hr@`, `library@` and `transport@` open their modules with data, `parent@`'s two children ride Route 1 and the Class 9 child has an overdue book, and the GREENWOOD enquiry form is at http://localhost:3000/apply/GREENWOOD.
+
+## Phase 5: AI layer
+
+| Feature | Who | What works |
+|---|---|---|
+| **Study assistant** | Students; teachers and academic staff | Questions answered from the school's own study material, with numbered citations to the chapter and file. A student only searches material for their own class. Follow-up questions keep the last few turns. When nothing relevant is found it says so instead of guessing. Conversations are private to their owner. A rolling daily limit per user (`ai.assistantDailyLimit`, default 30). |
+| **Document ingestion** | Automatic; admins can re-index | Study material files (PDF, Word, PowerPoint, text) are extracted, chunked and embedded into pgvector when they are created or edited, and on first use. Search is hybrid (vector similarity plus Postgres full-text, fused by rank). |
+| **Class insights** | Class teachers and subject teachers (their sections); principal and coordinators (all) | Students flagged by plain rules: attendance below the shortage line, low marks, failed papers, a drop of 10 points or more, missed homework. Each student shows the reasons. An optional AI summary is written from anonymised facts (students are S1, S2… until the reply comes back). |
+| **School analytics** | Principal, academic coordinator, admin | Weekly attendance, attendance by class, the latest exam by class and subject, students flagged per class, and (only for roles that already see them) fees, admissions, library and staff figures. An AI briefing is written from aggregates only, never names. |
+
+The AI service works without any API key: embeddings default to a local hashing model (`EMBEDDING_PROVIDER=local`), and without `LLM_API_KEY` the assistant returns the best matching passages (extractive mode) and summaries are skipped. Set `LLM_API_KEY` (Anthropic) to turn on written answers and summaries; `LLM_MODEL` defaults to `claude-opus-5-5`. For better retrieval set `EMBEDDING_PROVIDER=voyage` and `VOYAGE_API_KEY`, then re-index from **School analytics > AI settings**. School settings key `ai`: `assistantEnabled`, `assistantDailyLimit`, `insightsEnabled`. Every summary and re-index is written to the audit log.
 
 ## Quick start (Docker)
 
@@ -125,9 +136,10 @@ The API suite checks the guarantees that matter most:
 - Library: numbering, limits, a concurrent double issue of one copy, overdue fines, renewals, waivers, lost copies, and families seeing only their own children's loans.
 - Transport: capacity (including two seats given at once on the last place), stops with students, and what parents and class teachers can see.
 - Admissions: the public form (off by default, duplicates, no cross-school classes), the pipeline's allowed moves, admitting, and linking a sibling to the existing parent.
+- AI: indexing, citations, class scoping, private conversations, the daily limit, refusals, insight rules, anonymised summaries and who can see analytics, against a real AI service process and a stub of the model API.
 - CI runs migrations and tests with a schema owner that is not a superuser, as on a managed database, so forced RLS applies to the owner too.
 
-The web app has `pnpm --filter @school-erp/web test` (typecheck plus unit tests for money formatting).
+The web app has `pnpm --filter @school-erp/web test` (typecheck plus unit tests for money formatting and assistant answer rendering).
 
 ## Repository layout
 

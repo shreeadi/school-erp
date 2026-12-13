@@ -8,6 +8,7 @@ import { AccessScopeService } from '../access/access-scope.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { attachFiles } from '../storage/attach.js';
+import { AiIndexService } from '../ai/ai-index.service.js';
 import { FILE_SELECT } from '../storage/files.controller.js';
 import { CreateMaterialDto, MaterialQueryDto, UpdateMaterialDto } from './dto.js';
 
@@ -24,7 +25,7 @@ const MATERIAL_SELECT = {
 @ApiCookieAuth()
 @Controller('materials')
 export class MaterialsController {
-  constructor(private readonly db: TenantDb, private readonly scope: AccessScopeService, private readonly storage: StorageService, private readonly audit: AuditService) {}
+  constructor(private readonly db: TenantDb, private readonly scope: AccessScopeService, private readonly storage: StorageService, private readonly audit: AuditService, private readonly aiIndex: AiIndexService) {}
 
   @Get()
   @RequirePermissions('materials:read')
@@ -47,11 +48,11 @@ export class MaterialsController {
   @Post()
   @RequirePermissions('materials:manage')
   @ApiOperation({ summary: 'Share notes or a study material with sections where you teach the subject' })
-  create(@CurrentSchoolActor() a: SchoolActor, @Body() dto: CreateMaterialDto) {
+  async create(@CurrentSchoolActor() a: SchoolActor, @Body() dto: CreateMaterialDto) {
     if (!a.staffId) throw new ForbiddenException('Only staff can share materials');
     const staffId = a.staffId;
     if (!dto.fileIds?.length && !dto.linkUrl && !dto.description) throw new BadRequestException('Attach a file, a link or a description');
-    return this.db.run(async (tx) => {
+    const created = await this.db.run(async (tx) => {
       const sectionIds = [...new Set(dto.sectionIds)];
       for (const sid of sectionIds) await this.scope.assertTeaches(tx, a, 'materials:manage', sid, dto.subjectId);
       const sections = await tx.section.findMany({ where: { id: { in: sectionIds } }, select: { gradeId: true, academicYearId: true } });
@@ -68,12 +69,19 @@ export class MaterialsController {
       await this.audit.record(tx, { schoolId: a.schoolId, action: 'material.created', entityType: 'study_material', entityId: m.id, metadata: { sectionIds } });
       return tx.studyMaterial.findUniqueOrThrow({ where: { id: m.id }, select: MATERIAL_SELECT });
     });
+    this.indexLater(a, created.id);
+    return created;
+  }
+
+  /** Adds the material to the study assistant's index in the background; the assistant also catches up on its own. */
+  private indexLater(a: SchoolActor, materialId: string) {
+    void this.aiIndex.indexMaterial(a, materialId);
   }
 
   @Patch(':id')
   @RequirePermissions('materials:manage')
-  update(@CurrentSchoolActor() a: SchoolActor, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateMaterialDto) {
-    return this.db.run(async (tx) => {
+  async update(@CurrentSchoolActor() a: SchoolActor, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateMaterialDto) {
+    const updated = await this.db.run(async (tx) => {
       const m = await tx.studyMaterial.findFirst({ where: { AND: [{ id }, this.scope.materialWhere(a, 'materials:manage')] } });
       if (!m) throw new NotFoundException('Material not found');
       if (!this.canEdit(a, m.createdById)) throw new ForbiddenException('Only the teacher who shared this material can change it');
@@ -83,6 +91,8 @@ export class MaterialsController {
       await this.audit.record(tx, { schoolId: a.schoolId, action: 'material.updated', entityType: 'study_material', entityId: id });
       return tx.studyMaterial.findUniqueOrThrow({ where: { id }, select: MATERIAL_SELECT });
     });
+    this.indexLater(a, id);
+    return updated;
   }
 
   @Delete(':id')

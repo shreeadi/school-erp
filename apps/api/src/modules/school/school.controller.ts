@@ -22,6 +22,8 @@ const ALLOWED_SETTING_KEYS = new Set([
   'attendanceEditWindowDays', 'attendanceShortagePercent',
   // Phase 4: the public admission enquiry form (true/false) and library rules ({ loanDaysStudent, finePerDayPaise, … }).
   'onlineAdmissions', 'library',
+  // Phase 5: AI features ({ assistantEnabled, assistantDailyLimit, insightsEnabled }).
+  'ai',
 ]);
 
 @ApiTags('School')

@@ -3,6 +3,12 @@ import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentSchoolActor } from '../../common/decorators.js';
 import type { SchoolActor } from '../../common/request-context.js';
 import { AiClientService } from './ai-client.service.js';
+import { AiIndexService } from './ai-index.service.js';
+import { AnalyticsService } from './analytics.service.js';
+import { AssistantController } from './assistant.controller.js';
+import { AiAdminController } from './documents.controller.js';
+import { InsightsController } from './insights.controller.js';
+import { InsightsService } from './insights.service.js';
 
 @ApiTags('AI')
 @ApiCookieAuth()
@@ -19,5 +25,9 @@ class AiController {
   }
 }
 
-@Module({ controllers: [AiController], providers: [AiClientService], exports: [AiClientService] })
+@Module({
+  controllers: [AiController, AssistantController, InsightsController, AiAdminController],
+  providers: [AiClientService, AiIndexService, InsightsService, AnalyticsService],
+  exports: [AiClientService, AiIndexService],
+})
 export class AiModule {}

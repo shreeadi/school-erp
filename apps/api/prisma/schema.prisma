@@ -111,6 +111,10 @@ model School {
   transportStops        TransportStop[]
   transportAssignments  TransportAssignment[]
   admissionApplications AdmissionApplication[]
+  aiDocuments           AiDocument[]
+  aiChunks              AiChunk[]
+  aiConversations       AiConversation[]
+  aiMessages            AiMessage[]
 
   @@map("schools")
 }
@@ -195,6 +199,8 @@ model User {
   staffAttendanceMarked StaffAttendance[]   @relation("StaffAttendanceMarkedBy")
   libraryLoansIssued    LibraryLoan[]       @relation("LibraryLoanIssuedBy")
   libraryLoansReturned  LibraryLoan[]       @relation("LibraryLoanReturnedBy")
+
+  aiConversations    AiConversation[]
 
   @@unique([schoolId, email])
   @@unique([id, schoolId])
@@ -952,6 +958,7 @@ model StudyMaterial {
   createdBy    StaffProfile           @relation(fields: [createdById, schoolId], references: [id, schoolId], onDelete: NoAction)
   sections     StudyMaterialSection[]
   files        StoredFile[]
+  aiDocument   AiDocument?
 
   @@unique([id, schoolId])
   @@index([schoolId, gradeId, subjectId])
@@ -1683,4 +1690,105 @@ model AdmissionApplication {
   @@unique([studentId, schoolId])
   @@index([schoolId, status])
   @@map("admission_applications")
+}
+
+// ─────────────────────────── AI layer (phase 5) ───────────────────────────
+
+enum AiDocumentStatus {
+  PENDING
+  INDEXED
+  FAILED
+}
+
+// The search index of one study material: its text, split into chunks with
+// embeddings (pgvector). Written by the AI service, under the same RLS.
+model AiDocument {
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId       String           @map("school_id") @db.Uuid
+  materialId     String           @map("material_id") @db.Uuid
+  status         AiDocumentStatus @default(PENDING)
+  // Hash of what was indexed (text, file hashes, embedding model). A change re-indexes.
+  sourceHash     String?          @map("source_hash")
+  embeddingModel String?          @map("embedding_model")
+  chunkCount     Int              @default(0) @map("chunk_count")
+  error          String?
+  indexedAt      DateTime?        @map("indexed_at") @db.Timestamptz
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+
+  school   School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  material StudyMaterial @relation(fields: [materialId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  chunks   AiChunk[]
+
+  @@unique([materialId, schoolId])
+  @@unique([id, schoolId])
+  @@index([schoolId, status])
+  @@map("ai_documents")
+}
+
+model AiChunk {
+  id         String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId   String                       @map("school_id") @db.Uuid
+  documentId String                       @map("document_id") @db.Uuid
+  materialId String                       @map("material_id") @db.Uuid
+  ordinal    Int
+  // Where the text came from, for citations: "notes.pdf, page 2".
+  source     String
+  content    String
+  embedding  Unsupported("vector(512)")
+  createdAt  DateTime                     @default(now()) @map("created_at") @db.Timestamptz
+
+  school   School     @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  document AiDocument @relation(fields: [documentId, schoolId], references: [id, schoolId], onDelete: Cascade)
+
+  @@unique([documentId, ordinal])
+  @@index([schoolId, materialId])
+  @@map("ai_chunks")
+}
+
+enum AiMessageRole {
+  USER
+  ASSISTANT
+}
+
+// A study assistant conversation. Only its owner can read it.
+model AiConversation {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId  String   @map("school_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  title     String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  school   School      @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user     User        @relation(fields: [userId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  messages AiMessage[]
+
+  @@unique([id, schoolId])
+  @@index([schoolId, userId, updatedAt])
+  @@map("ai_conversations")
+}
+
+model AiMessage {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId       String        @map("school_id") @db.Uuid
+  conversationId String        @map("conversation_id") @db.Uuid
+  // Denormalised so the daily question limit is one indexed count.
+  userId         String        @map("user_id") @db.Uuid
+  role           AiMessageRole
+  content        String
+  // Materials the answer drew on: [{ n, materialId, title, chapter, subject, source }].
+  sources        Json?
+  // ANSWERED (model), EXTRACTIVE (no model configured: passages only), NO_MATCH, REFUSED.
+  mode           String?
+  inputTokens    Int?          @map("input_tokens")
+  outputTokens   Int?          @map("output_tokens")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz
+
+  school       School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  conversation AiConversation @relation(fields: [conversationId, schoolId], references: [id, schoolId], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@index([schoolId, userId, role, createdAt])
+  @@map("ai_messages")
 }

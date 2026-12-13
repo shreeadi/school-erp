@@ -21,6 +21,13 @@ export function signTenantContext(payload: TenantContextPayload, secret: string)
   return `${body}.${mac}`;
 }
 
+/** A non-2xx answer from the AI service. 5xx surfaces as 503 to the browser. */
+export class AiServiceError extends ServiceUnavailableException {
+  constructor(readonly upstreamStatus: number, message: string) {
+    super(message);
+  }
+}
+
 @Injectable()
 export class AiClientService {
   signContext(actor: SchoolActor, ttlSeconds = 30): string {
@@ -28,12 +35,32 @@ export class AiClientService {
   }
 
   async get<T>(actor: SchoolActor, path: string): Promise<T> {
+    return this.call<T>(actor, 'GET', path, undefined, 10_000);
+  }
+
+  /** POSTs JSON. Long calls (a model answer, indexing a large file) get a longer timeout. */
+  async post<T>(actor: SchoolActor, path: string, body: unknown, timeoutMs = 90_000): Promise<T> {
+    return this.call<T>(actor, 'POST', path, body, timeoutMs);
+  }
+
+  private async call<T>(actor: SchoolActor, method: string, path: string, body: unknown, timeoutMs: number): Promise<T> {
     const cfg = loadConfig();
     const res = await fetch(`${cfg.aiServiceUrl}${path}`, {
-      headers: { authorization: `Bearer ${cfg.aiServiceToken}`, 'x-tenant-context': this.signContext(actor) },
-      signal: AbortSignal.timeout(10_000),
+      method,
+      headers: {
+        authorization: `Bearer ${cfg.aiServiceToken}`,
+        // Signed per call, valid for as long as the call may take.
+        'x-tenant-context': this.signContext(actor, Math.min(55, Math.ceil(timeoutMs / 1000) + 5)),
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
     }).catch(() => null);
-    if (!res?.ok) throw new ServiceUnavailableException('AI service unavailable');
+    if (!res) throw new ServiceUnavailableException('AI service unavailable');
+    if (!res.ok) {
+      const detail = await res.json().then((j: unknown) => { const d = (j as { detail?: unknown } | null)?.detail; return typeof d === 'string' ? d : null; }).catch(() => null);
+      throw new AiServiceError(res.status, detail ?? 'AI service unavailable');
+    }
     return (await res.json()) as T;
   }
 }
