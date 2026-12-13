@@ -41,12 +41,12 @@ jobs:
           pnpm db:migrate
           pnpm build
           pnpm db:seed
-      - name: API tests (tenant isolation, RBAC/ABAC, auth)
+      - name: API tests (tenant isolation, RBAC/ABAC, auth, portals, fees)
         working-directory: apps/api
         run: pnpm test
-      - name: Web typecheck and build
+      - name: Web typecheck, unit tests and build
         working-directory: apps/web
-        run: pnpm typecheck && pnpm build
+        run: pnpm test && pnpm build
       - name: AI service tests
         working-directory: services/ai
         run: |

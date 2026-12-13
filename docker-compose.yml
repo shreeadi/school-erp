@@ -64,6 +64,10 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       AI_SERVICE_URL: http://ai:8000
       AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN}
+      # Online fee payments. Leave empty to turn them off; use rzp_test_ keys for test mode.
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
     ports: ["4000:4000"]
     volumes: [uploads:/app/storage]
     depends_on:

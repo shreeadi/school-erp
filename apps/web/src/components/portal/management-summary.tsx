@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Empty } from '@/components/ui/feedback';
 import { Table, TBody, Td, Tr } from '@/components/ui/table';
 import { useApi } from '@/lib/api';
+import { formatPaise } from '@/lib/money';
 import { formatDate, pct } from '@/lib/utils';
 
 interface Summary {
@@ -15,6 +16,7 @@ interface Summary {
   attendance30Days: { percent: number | null };
   exams: { id: string; name: string; startDate: string; endDate: string; schedulePublished: boolean; resultsPublishedAt: string | null }[];
   pendingLeave: number | null;
+  fees?: null | { collectedTodayPaise: number; collected30DaysPaise: number; overduePaise: number; overdueInvoices: number };
   announcements: Notice[]; events: Notice[];
 }
 
@@ -29,6 +31,13 @@ export function ManagementPortalSummary() {
         <StatTile label="Absent today" value={data.attendanceToday.absent} />
         <StatTile label="Leave awaiting decision" value={data.pendingLeave ?? '—'} hint={<Link className="text-primary hover:underline" href="/leave">Review</Link>} />
       </div>
+      {data.fees && (
+        <div className="grid gap-4 sm:grid-cols-3">
+          <StatTile label="Fees collected today" value={formatPaise(data.fees.collectedTodayPaise)} hint={<Link className="text-primary hover:underline" href="/fees?tab=payments">Collections register</Link>} />
+          <StatTile label="Fees collected, last 30 days" value={formatPaise(data.fees.collected30DaysPaise)} tone="success" />
+          <StatTile label="Fees overdue" value={formatPaise(data.fees.overduePaise)} tone={data.fees.overduePaise > 0 ? 'danger' : undefined} hint={<Link className="text-primary hover:underline" href="/fees?tab=invoices&overdue=1">{data.fees.overdueInvoices} overdue invoices</Link>} />
+        </div>
+      )}
       <Card>
         <CardHeader className="flex-row items-center justify-between"><CardTitle>Examinations</CardTitle><Link href="/exams" className="text-xs text-primary hover:underline">Manage exams</Link></CardHeader>
         <CardContent className="px-2">

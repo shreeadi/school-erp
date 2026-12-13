@@ -35,6 +35,16 @@ export interface AppConfig {
   aiServiceUrl: string;
   aiServiceToken: string;
   storage: StorageConfig;
+  razorpay: RazorpayConfig;
+}
+
+export interface RazorpayConfig {
+  /** Online payments are offered only when both keys are set. Test keys start with rzp_test_. */
+  keyId: string;
+  keySecret: string;
+  /** Secret set on the Razorpay webhook; webhooks are refused while it is empty. */
+  webhookSecret: string;
+  apiUrl: string;
 }
 
 export interface StorageConfig {
@@ -90,7 +100,16 @@ export function loadConfig(): AppConfig {
         secretAccessKey: process.env.S3_SECRET_ACCESS_KEY || undefined,
       },
     },
+    razorpay: {
+      keyId: process.env.RAZORPAY_KEY_ID ?? '',
+      keySecret: process.env.RAZORPAY_KEY_SECRET ?? '',
+      webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET ?? '',
+      apiUrl: (process.env.RAZORPAY_API_URL || 'https://api.razorpay.com').replace(/\/$/, ''),
+    },
   };
+  if (Boolean(cached.razorpay.keyId) !== Boolean(cached.razorpay.keySecret)) {
+    throw new Error('Set both RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET, or neither');
+  }
   if (cached.storage.driver === 'local' && cached.storage.signingSecret.length < 32) {
     throw new Error('STORAGE_SIGNING_SECRET must be at least 32 characters in production');
   }

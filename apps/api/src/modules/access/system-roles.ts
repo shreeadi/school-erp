@@ -17,7 +17,7 @@ const readAll: Permission[] = [
   'timetable:read', 'materials:read', 'announcements:read', 'student_leave:read', 'remarks:read',
 ];
 
-// Phase 2 grants are mirrored in prisma/migrations/20261208030000_portals for
+// Phase 2 and 3 grants are mirrored in prisma/migrations/20261208030000_portals and 20261213150000_fees for
 // schools provisioned before that migration. Keep the two in step.
 
 /**
@@ -115,7 +115,7 @@ export const SYSTEM_ROLES: SystemRoleDefinition[] = [
     name: 'Parent / Guardian',
     description: 'Records of linked children only',
     grants: ['school.settings:read', 'academics:read', 'grading:read', ['students:read', 'LINKED'], ['guardians:read', 'OWN'],
-      ['attendance:read', 'LINKED'], ['homework:read', 'LINKED'], ['exams:read', 'LINKED'], ['fees:read', 'LINKED'],
+      ['attendance:read', 'LINKED'], ['homework:read', 'LINKED'], ['exams:read', 'LINKED'], ['fees:read', 'LINKED'], ['fees:pay', 'LINKED'],
       ['timetable:read', 'LINKED'], ['materials:read', 'LINKED'], 'announcements:read',
       ['student_leave:apply', 'LINKED'], ['student_leave:read', 'LINKED'], ['remarks:read', 'LINKED']],
   },

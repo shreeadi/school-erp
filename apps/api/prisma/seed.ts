@@ -17,6 +17,8 @@ const { ProvisioningService } = await import('../src/modules/platform/provisioni
 const { hashPassword } = await import('../src/modules/auth/crypto.js');
 const { StorageService } = await import('../src/modules/storage/storage.service.js');
 const { seedPortals } = await import('./seed-portals.js');
+const { seedFees } = await import('./seed-fees.js');
+const { FeesService } = await import('../src/modules/fees/fees.service.js');
 
 type Tx = import('../src/prisma/tenant-db.service.js').Tx;
 type Board = import('../src/generated/prisma/enums.js').Board;
@@ -78,6 +80,7 @@ async function seedSchool(s: SchoolSeed) {
   if (existing) {
     console.log(`• ${s.code} already exists, skipping core records`);
     await seedPortalData(s, existing.id, existing.timezone);
+    await seedFeeData(s, existing.id, existing.timezone);
     return;
   }
   faker.seed(s.seed);
@@ -259,6 +262,18 @@ async function seedSchool(s: SchoolSeed) {
   }));
   console.log(`✓ ${s.code}: ${counts.students} students, ${counts.staff} staff, ${counts.sections} sections, ${counts.guardians} guardians`);
   await seedPortalData(s, schoolId, school.timezone);
+  await seedFeeData(s, schoolId, school.timezone);
+}
+
+/** Fees (phase 3). Runs once per school, also for schools seeded before phase 3. */
+async function seedFeeData(s: SchoolSeed, schoolId: string, timezone: string) {
+  if (await db.runFor(schoolId, (tx: Tx) => tx.feeHead.count())) return;
+  await seedFees(db, app.get(FeesService), schoolId, s.seed + 13, timezone, `parent@${s.domain}`);
+  const c = await db.runFor(schoolId, async (tx: Tx) => ({
+    structures: await tx.feeStructure.count(), invoices: await tx.feeInvoice.count(), payments: await tx.feePayment.count(),
+    overdue: await tx.feeInvoice.count({ where: { status: { in: ['DUE', 'PARTIAL'] }, dueDate: { lt: new Date() } } }),
+  }));
+  console.log(`  fees: ${c.structures} fee structures, ${c.invoices} invoices, ${c.payments} payments, ${c.overdue} overdue`);
 }
 
 /** Portal data (phase 2). Runs once per school, also for schools seeded before phase 2. */

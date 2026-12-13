@@ -135,7 +135,7 @@ export class TimetableController {
       if (period.isBreak) throw new BadRequestException('Classes cannot be scheduled in a break');
       const inCurriculum = await tx.gradeSubject.count({ where: { gradeId: section.gradeId, academicYearId: section.academicYearId, subjectId: dto.subjectId } });
       if (!inCurriculum) throw new BadRequestException('This subject is not in the class curriculum for the year');
-      const staffId = dto.staffId === undefined ? await this.defaultTeacher(tx, sectionId, dto.subjectId) : dto.staffId;
+      const staffId = dto.staffId === undefined ? await this.defaultTeacher(tx, sectionId, section.academicYearId, dto.subjectId) : dto.staffId;
       if (staffId) {
         const staff = await tx.staffProfile.findUnique({ where: { id: staffId } });
         if (!staff || !staff.isActive || staff.staffType !== 'TEACHING') throw new BadRequestException('The teacher must be active teaching staff');
@@ -145,7 +145,14 @@ export class TimetableController {
         });
         if (clash) throw new ConflictException(`This teacher already has ${clash.section.grade.name} ${clash.section.name} in that period`);
       }
-      const data = { subjectId: dto.subjectId, staffId, room: dto.room ?? null };
+      if (dto.room) {
+        const roomClash = await tx.timetableEntry.findFirst({
+          where: { room: { equals: dto.room.trim(), mode: 'insensitive' }, dayOfWeek: dto.dayOfWeek, periodId: dto.periodId, academicYearId: section.academicYearId, sectionId: { not: sectionId } },
+          select: { section: { select: { name: true, grade: { select: { name: true } } } } },
+        });
+        if (roomClash) throw new ConflictException(`${dto.room} is already taken by ${roomClash.section.grade.name} ${roomClash.section.name} in that period`);
+      }
+      const data = { subjectId: dto.subjectId, staffId, room: dto.room?.trim() ?? null };
       const entry = await tx.timetableEntry.upsert({
         where: key,
         create: { schoolId: a.schoolId, academicYearId: section.academicYearId, sectionId, dayOfWeek: dto.dayOfWeek, periodId: dto.periodId, ...data },
@@ -157,8 +164,8 @@ export class TimetableController {
     });
   }
 
-  private async defaultTeacher(tx: Tx, sectionId: string, subjectId: string) {
-    const ta = await tx.teachingAssignment.findFirst({ where: { sectionId, subjectId }, select: { staffId: true } });
+  private async defaultTeacher(tx: Tx, sectionId: string, academicYearId: string, subjectId: string) {
+    const ta = await tx.teachingAssignment.findFirst({ where: { sectionId, subjectId, academicYearId }, select: { staffId: true } });
     return ta?.staffId ?? null;
   }
 }

@@ -70,8 +70,16 @@ The API signs `{schoolId, userId, roles, exp}` with HMAC-SHA256 using the `AI_SE
 - **Exams.** Families see a schedule only once it is published, and results only once results are published. Publishing requires complete mark sheets (unless forced) and locks them. Report cards weight each exam by its assessment category.
 - **Files.** `StorageService` has a local driver (HMAC-signed, expiring download tokens served by the API with a sandboxing CSP) and an S3 driver (pre-signed GET). Keys are prefixed with the school id. Uploads are type-checked by content, stored unattached, and can be attached only by their uploader. Download links are issued only after checking access to the owning homework, submission or material.
 
+## Fees (phase 3)
+
+- **Model.** Fee heads → fee structures (class and year) → installments → lines. Generating a structure raises one invoice per student and installment (`unique(student, installment)`), copying the lines and applying concessions (percent first, then fixed amounts, rounded down). Invoices keep gross, discount, net and paid amounts in paise.
+- **Late fees** are worked out on read from the invoice's own copy of the rule (`lateFeeDue`) and fixed into `lateFeeChargedPaise` when a payment is taken, so changing a structure never changes past bills. A late fee that was already paid cannot be waived; refund instead.
+- **Payments.** `FeesService.recordSuccess` locks the invoice row (`FOR UPDATE`), checks the balance, numbers the receipt from `fee_receipt_counters` (`INSERT … ON CONFLICT … RETURNING`, gap-free per school and year) and writes an audit entry.
+- **Razorpay.** The order is created outside the database transaction, then a `CREATED` payment row stores the order id. Completion is idempotent: by Checkout signature (`HMAC(order_id|payment_id, key secret)`) or by webhook (`HMAC(raw body, webhook secret)`). The webhook has no session, so the school is found with the `SECURITY DEFINER` function `fees_resolve_gateway_order`, which returns only the school id of a known order; the tenant is never taken from the payload. Refunds call the gateway first and change nothing locally if it fails.
+- **Access.** `fees:read` ALL for the office, LINKED for parents (`fees:pay` LINKED lets them pay). Students and teachers see no fees. All nine fee tables have forced RLS.
+
 ## Next phases
 
-1. Management modules: fees with Razorpay, HR and leave, library, transport, admissions, events.
+1. Management modules: HR and leave, library, transport, admissions, events.
 2. AI layer: document ingestion into pgvector, the study assistant, teacher insights and management analytics.
 3. Notifications (email, SMS, WhatsApp) through BullMQ, and multilingual UI.

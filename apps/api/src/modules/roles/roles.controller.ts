@@ -97,6 +97,12 @@ export class RolesController {
       const [user, role] = await inSequence(() => tx.user.findUnique({ where: { id: userId } }), () => tx.role.findUnique({ where: { id: dto.roleId } }));
       if (!user || !role) throw new NotFoundException();
       if (role.key === 'SCHOOL_ADMIN' && !actor.roles.includes('SCHOOL_ADMIN')) throw new ForbiddenException('Only a School Admin can appoint a School Admin');
+      // No privilege escalation by assignment either: the role may carry only what the assigner holds, in that scope.
+      const grants = await tx.rolePermission.findMany({ where: { roleId: role.id }, select: { permission: true, scope: true } });
+      for (const g of grants) {
+        const held = actor.permissions.get(g.permission);
+        if (!held || !(held.has(g.scope) || held.has('ALL'))) throw new ForbiddenException(`You cannot assign ${role.name}: it grants ${g.permission} (${g.scope}), which you do not hold`);
+      }
       const ur = await guardPrisma(tx.userRole.create({ data: { schoolId: actor.schoolId, userId, roleId: role.id } }));
       await this.audit.record(tx, { schoolId: actor.schoolId, action: 'user.role_assigned', entityType: 'user', entityId: userId, metadata: { role: role.key } });
       return ur;
