@@ -97,7 +97,20 @@ model School {
   feeInvoices           FeeInvoice[]
   feeInvoiceLines       FeeInvoiceLine[]
   feePayments           FeePayment[]
+  feeGatewayOrders      FeeGatewayOrder[]
   feeReceiptCounters    FeeReceiptCounter[]
+
+  staffLeaveTypes       StaffLeaveType[]
+  staffLeaveRequests    StaffLeaveRequest[]
+  staffAttendance       StaffAttendance[]
+  libraryBooks          LibraryBook[]
+  libraryCopies         LibraryCopy[]
+  libraryLoans          LibraryLoan[]
+  transportVehicles     TransportVehicle[]
+  transportRoutes       TransportRoute[]
+  transportStops        TransportStop[]
+  transportAssignments  TransportAssignment[]
+  admissionApplications AdmissionApplication[]
 
   @@map("schools")
 }
@@ -177,6 +190,11 @@ model User {
   leaveReviewed    StudentLeaveRequest[] @relation("LeaveReviewedBy")
   feePaymentsTaken FeePayment[]          @relation("FeePaymentCollectedBy")
   feeConcessions   FeeConcession[]       @relation("FeeConcessionGrantedBy")
+
+  staffLeaveReviewed    StaffLeaveRequest[] @relation("StaffLeaveReviewedBy")
+  staffAttendanceMarked StaffAttendance[]   @relation("StaffAttendanceMarkedBy")
+  libraryLoansIssued    LibraryLoan[]       @relation("LibraryLoanIssuedBy")
+  libraryLoansReturned  LibraryLoan[]       @relation("LibraryLoanReturnedBy")
 
   @@unique([schoolId, email])
   @@unique([id, schoolId])
@@ -309,6 +327,9 @@ model AcademicYear {
   feeInvoices         FeeInvoice[]
   feeReceiptCounters  FeeReceiptCounter[]
 
+  transportAssignments  TransportAssignment[]
+  admissionApplications AdmissionApplication[]
+
   @@unique([schoolId, name])
   @@unique([id, schoolId])
   @@map("academic_years")
@@ -330,6 +351,8 @@ model Grade {
   studyMaterials StudyMaterial[]
   examPapers     ExamPaper[]
   feeStructures  FeeStructure[]
+
+  admissionApplications AdmissionApplication[]
 
   @@unique([schoolId, code])
   @@unique([id, schoolId])
@@ -541,6 +564,10 @@ model StaffProfile {
   studyMaterials      StudyMaterial[]
   remarks             StudentRemark[]
 
+  leaveRequests StaffLeaveRequest[]
+  attendance    StaffAttendance[]
+  libraryLoans  LibraryLoan[]
+
   @@unique([schoolId, employeeCode])
   @@unique([id, schoolId])
   @@unique([userId, schoolId])
@@ -615,6 +642,10 @@ model Student {
   feeConcessions      FeeConcession[]
   feeInvoices         FeeInvoice[]
   feePayments         FeePayment[]
+
+  libraryLoans         LibraryLoan[]
+  transportAssignments TransportAssignment[]
+  admissionApplication AdmissionApplication?
 
   @@unique([schoolId, admissionNumber])
   @@unique([userId, schoolId])
@@ -1341,4 +1372,315 @@ model FeeReceiptCounter {
 
   @@id([schoolId, academicYearId])
   @@map("fee_receipt_counters")
+}
+
+/// Razorpay order id -> school, read only by the webhook's tenant lookup
+/// (fees_resolve_gateway_order). Filled by a trigger on fee_payments; the
+/// runtime role has no privileges on it.
+model FeeGatewayOrder {
+  gatewayOrderId String @id @map("gateway_order_id")
+  schoolId       String @map("school_id") @db.Uuid
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@map("fee_gateway_orders")
+}
+
+// ════════════════════════════════════════════════════════════════════════
+// Phase 4: management modules (HR, library, transport, admissions)
+// ════════════════════════════════════════════════════════════════════════
+
+// ───────── HR: staff leave and staff attendance ─────────
+
+// A kind of staff leave (casual, sick, earned…) with a yearly allowance.
+// annualDays NULL means no limit (for example unpaid leave).
+model StaffLeaveType {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId   String   @map("school_id") @db.Uuid
+  code       String
+  name       String
+  annualDays Decimal? @map("annual_days") @db.Decimal(5, 1)
+  isPaid     Boolean  @default(true) @map("is_paid")
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  school   School              @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  requests StaffLeaveRequest[]
+
+  @@unique([schoolId, code])
+  @@unique([id, schoolId])
+  @@map("staff_leave_types")
+}
+
+// A staff member's own leave application. `days` counts the school's working
+// days in the range (0.5 for a half day) and is fixed when applying.
+model StaffLeaveRequest {
+  id           String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId     String      @map("school_id") @db.Uuid
+  staffId      String      @map("staff_id") @db.Uuid
+  leaveTypeId  String      @map("leave_type_id") @db.Uuid
+  fromDate     DateTime    @map("from_date") @db.Date
+  toDate       DateTime    @map("to_date") @db.Date
+  halfDay      Boolean     @default(false) @map("half_day")
+  days         Decimal     @db.Decimal(5, 1)
+  reason       String
+  status       LeaveStatus @default(PENDING)
+  reviewedById String?     @map("reviewed_by_id") @db.Uuid
+  reviewedAt   DateTime?   @map("reviewed_at") @db.Timestamptz
+  reviewNote   String?     @map("review_note")
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz
+
+  school     School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  staff      StaffProfile   @relation(fields: [staffId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  leaveType  StaffLeaveType @relation(fields: [leaveTypeId, schoolId], references: [id, schoolId], onDelete: Restrict)
+  reviewedBy User?          @relation("StaffLeaveReviewedBy", fields: [reviewedById, schoolId], references: [id, schoolId], onDelete: NoAction)
+
+  @@index([schoolId, staffId, fromDate])
+  @@index([schoolId, status])
+  @@map("staff_leave_requests")
+}
+
+enum StaffAttendanceStatus {
+  PRESENT
+  ABSENT
+  HALF_DAY
+  ON_LEAVE
+}
+
+// Daily staff attendance, one row per staff member and date.
+model StaffAttendance {
+  id         String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId   String                @map("school_id") @db.Uuid
+  staffId    String                @map("staff_id") @db.Uuid
+  date       DateTime              @db.Date
+  status     StaffAttendanceStatus
+  note       String?
+  markedById String                @map("marked_by_id") @db.Uuid
+  updatedAt  DateTime              @updatedAt @map("updated_at") @db.Timestamptz
+
+  school   School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  staff    StaffProfile @relation(fields: [staffId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  markedBy User         @relation("StaffAttendanceMarkedBy", fields: [markedById, schoolId], references: [id, schoolId], onDelete: NoAction)
+
+  @@unique([staffId, date])
+  @@index([schoolId, date])
+  @@map("staff_attendance")
+}
+
+// ───────── Library ─────────
+
+// A title in the catalogue. Physical copies are LibraryCopy rows.
+model LibraryBook {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId  String   @map("school_id") @db.Uuid
+  title     String
+  author    String?
+  isbn      String?
+  publisher String?
+  category  String?
+  shelf     String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  school School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  copies LibraryCopy[]
+
+  @@unique([id, schoolId])
+  @@index([schoolId, title])
+  @@map("library_books")
+}
+
+enum LibraryCopyStatus {
+  AVAILABLE
+  ISSUED
+  LOST
+  WITHDRAWN
+}
+
+model LibraryCopy {
+  id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId        String            @map("school_id") @db.Uuid
+  bookId          String            @map("book_id") @db.Uuid
+  accessionNumber String            @map("accession_number")
+  status          LibraryCopyStatus @default(AVAILABLE)
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz
+
+  school School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  book   LibraryBook   @relation(fields: [bookId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  loans  LibraryLoan[]
+
+  @@unique([schoolId, accessionNumber])
+  @@unique([id, schoolId])
+  @@map("library_copies")
+}
+
+// One copy lent to one borrower (a student or a staff member). The fine is
+// worked out on read while the loan is open and fixed when it is returned.
+model LibraryLoan {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId     String    @map("school_id") @db.Uuid
+  copyId       String    @map("copy_id") @db.Uuid
+  studentId    String?   @map("student_id") @db.Uuid
+  staffId      String?   @map("staff_id") @db.Uuid
+  issuedOn     DateTime  @map("issued_on") @db.Date
+  dueOn        DateTime  @map("due_on") @db.Date
+  returnedOn   DateTime? @map("returned_on") @db.Date
+  renewals     Int       @default(0)
+  finePaise    Int       @default(0) @map("fine_paise")
+  fineWaived   Boolean   @default(false) @map("fine_waived")
+  lost         Boolean   @default(false)
+  issuedById   String    @map("issued_by_id") @db.Uuid
+  returnedById String?   @map("returned_by_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  school     School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  copy       LibraryCopy   @relation(fields: [copyId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  student    Student?      @relation(fields: [studentId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  staff      StaffProfile? @relation(fields: [staffId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  issuedBy   User          @relation("LibraryLoanIssuedBy", fields: [issuedById, schoolId], references: [id, schoolId], onDelete: NoAction)
+  returnedBy User?         @relation("LibraryLoanReturnedBy", fields: [returnedById, schoolId], references: [id, schoolId], onDelete: NoAction)
+
+  @@index([schoolId, studentId])
+  @@index([schoolId, staffId])
+  @@index([schoolId, dueOn])
+  @@map("library_loans")
+}
+
+// ───────── Transport ─────────
+
+model TransportVehicle {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId           String    @map("school_id") @db.Uuid
+  registrationNumber String    @map("registration_number")
+  capacity           Int
+  driverName         String?   @map("driver_name")
+  driverPhone        String?   @map("driver_phone")
+  attendantName      String?   @map("attendant_name")
+  attendantPhone     String?   @map("attendant_phone")
+  insuranceValidTill DateTime? @map("insurance_valid_till") @db.Date
+  fitnessValidTill   DateTime? @map("fitness_valid_till") @db.Date
+  isActive           Boolean   @default(true) @map("is_active")
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  school School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  routes TransportRoute[]
+
+  @@unique([schoolId, registrationNumber])
+  @@unique([id, schoolId])
+  @@map("transport_vehicles")
+}
+
+model TransportRoute {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId  String   @map("school_id") @db.Uuid
+  code      String
+  name      String
+  vehicleId String?  @map("vehicle_id") @db.Uuid
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  school      School                @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  vehicle     TransportVehicle?     @relation(fields: [vehicleId, schoolId], references: [id, schoolId], onDelete: NoAction)
+  stops       TransportStop[]
+  assignments TransportAssignment[]
+
+  @@unique([schoolId, code])
+  @@unique([id, schoolId])
+  @@map("transport_routes")
+}
+
+// A stop on a route, in order, with its morning pickup and afternoon drop times ("07:25").
+model TransportStop {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId   String   @map("school_id") @db.Uuid
+  routeId    String   @map("route_id") @db.Uuid
+  name       String
+  sequence   Int
+  pickupTime String?  @map("pickup_time")
+  dropTime   String?  @map("drop_time")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  school      School                @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  route       TransportRoute        @relation(fields: [routeId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  assignments TransportAssignment[]
+
+  @@unique([routeId, sequence])
+  @@unique([id, schoolId])
+  @@unique([id, routeId])
+  @@map("transport_stops")
+}
+
+// A student's seat on a route for an academic year (one per student and year).
+model TransportAssignment {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId       String   @map("school_id") @db.Uuid
+  academicYearId String   @map("academic_year_id") @db.Uuid
+  studentId      String   @map("student_id") @db.Uuid
+  routeId        String   @map("route_id") @db.Uuid
+  stopId         String   @map("stop_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  school       School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear   @relation(fields: [academicYearId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  student      Student        @relation(fields: [studentId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  route        TransportRoute @relation(fields: [routeId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  stop         TransportStop  @relation(fields: [stopId, routeId], references: [id, routeId], onDelete: Restrict)
+
+  @@unique([studentId, academicYearId])
+  @@index([schoolId, routeId])
+  @@map("transport_assignments")
+}
+
+// ───────── Admissions ─────────
+
+enum AdmissionStatus {
+  ENQUIRY
+  APPLIED
+  INTERVIEW
+  OFFERED
+  ADMITTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum AdmissionSource {
+  ONLINE
+  OFFICE
+}
+
+// A prospective student, from first enquiry to admission. Admitting creates the
+// Student, enrollment and guardian through the normal admission path.
+model AdmissionApplication {
+  id                String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId          String               @map("school_id") @db.Uuid
+  applicationNumber String               @map("application_number")
+  academicYearId    String               @map("academic_year_id") @db.Uuid
+  gradeId           String               @map("grade_id") @db.Uuid
+  firstName         String               @map("first_name")
+  lastName          String?              @map("last_name")
+  dateOfBirth       DateTime             @map("date_of_birth") @db.Date
+  gender            Gender
+  previousSchool    String?              @map("previous_school")
+  guardianName      String               @map("guardian_name")
+  guardianRelation  GuardianRelationship @map("guardian_relation")
+  guardianPhone     String               @map("guardian_phone")
+  guardianEmail     String?              @map("guardian_email")
+  address           String?
+  notes             String?
+  source            AdmissionSource      @default(OFFICE)
+  status            AdmissionStatus      @default(ENQUIRY)
+  interviewAt       DateTime?            @map("interview_at") @db.Timestamptz
+  decisionNote      String?              @map("decision_note")
+  studentId         String?              @map("student_id") @db.Uuid
+  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime             @updatedAt @map("updated_at") @db.Timestamptz
+
+  school       School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear @relation(fields: [academicYearId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  grade        Grade        @relation(fields: [gradeId, schoolId], references: [id, schoolId], onDelete: Restrict)
+  student      Student?     @relation(fields: [studentId, schoolId], references: [id, schoolId], onDelete: NoAction)
+
+  @@unique([schoolId, applicationNumber])
+  @@unique([studentId, schoolId])
+  @@index([schoolId, status])
+  @@map("admission_applications")
 }

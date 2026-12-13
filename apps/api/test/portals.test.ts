@@ -96,9 +96,15 @@ describe('database isolation for portal tables', () => {
       WHERE n.nspname = 'public' AND c.relkind = 'r'
         AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'school_id' AND NOT a.attisdropped)`;
     assert.ok(rows.length >= 35, `found ${rows.length} tenant tables`);
-    // sessions is resolved by token before the tenant is known (see the RLS migration); it is RLS-enabled, not forced.
-    const missing = rows.filter((r) => !r.rls || (!r.forced && r.table !== 'sessions')).map((r) => r.table);
+    // Two lookup tables are read by SECURITY DEFINER functions before the tenant is known, so they are
+    // RLS-enabled but not forced: sessions (by token) and fee_gateway_orders (Razorpay webhooks).
+    const unforced = new Set(['sessions', 'fee_gateway_orders']);
+    const missing = rows.filter((r) => !r.rls || (!r.forced && !unforced.has(r.table))).map((r) => r.table);
     assert.deepEqual(missing, []);
+    // The runtime role cannot touch the webhook lookup at all; only its trigger and resolver can.
+    const [priv] = await prisma.$queryRaw<{ any: boolean }[]>`
+      SELECT has_table_privilege('erp_app', 'fee_gateway_orders', 'SELECT,INSERT,UPDATE,DELETE') AS any`;
+    assert.equal(priv.any, false);
   });
 
   it('portal tables return nothing without a tenant, and nothing from another school', async () => {

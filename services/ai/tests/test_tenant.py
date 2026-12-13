@@ -46,11 +46,18 @@ def test_database_reads_are_confined_to_the_tenant():
     import psycopg
 
     owner_url = os.environ.get("MIGRATION_DATABASE_URL")
+    # The owner is not a superuser, so forced RLS applies to it too: count each
+    # school's students with that school set as the current tenant.
+    expected = {}
     with psycopg.connect(owner_url) as conn:
-        rows = conn.execute(
-            "SELECT s.id, (SELECT count(*) FROM students st WHERE st.school_id = s.id) FROM schools s WHERE code IN ('GREENWOOD','STMARYS')"
-        ).fetchall()
-    expected = {str(r[0]): r[1] for r in rows}
+        ids = conn.execute("SELECT id FROM schools WHERE code IN ('GREENWOOD','STMARYS')").fetchall()
+        for (sid,) in ids:
+            with conn.transaction():
+                conn.execute("SELECT set_config('app.current_school_id', %s, true)", (str(sid),))
+                expected[str(sid)] = conn.execute(
+                    "SELECT count(*) FROM students WHERE school_id = %s", (sid,)
+                ).fetchone()[0]
+    assert len(expected) == 2 and all(n > 0 for n in expected.values())
     for sid in expected:
         r = client.get("/v1/context", headers={**auth(), "X-Tenant-Context": ctx(sid)})
         assert r.status_code == 200

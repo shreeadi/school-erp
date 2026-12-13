@@ -32,6 +32,8 @@ export interface AppConfig {
   lockoutMinutes: number;
   enableJobs: boolean;
   loginRateLimitPerMinute: number;
+  /** Public forms with no session (admission enquiries), per IP and minute. */
+  publicFormRateLimitPerMinute: number;
   aiServiceUrl: string;
   aiServiceToken: string;
   storage: StorageConfig;
@@ -82,6 +84,7 @@ export function loadConfig(): AppConfig {
     lockoutMinutes: int('AUTH_LOCKOUT_MINUTES', 15),
     enableJobs: (process.env.ENABLE_JOBS ?? 'true') === 'true',
     loginRateLimitPerMinute: int('AUTH_LOGIN_RATE_LIMIT', 10),
+    publicFormRateLimitPerMinute: int('PUBLIC_FORM_RATE_LIMIT', 5),
     aiServiceUrl: process.env.AI_SERVICE_URL ?? 'http://localhost:8000',
     aiServiceToken: process.env.AI_SERVICE_TOKEN ?? '',
     storage: {

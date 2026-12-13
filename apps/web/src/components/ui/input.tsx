@@ -17,10 +17,11 @@ export function Label({ className, ...props }: LabelHTMLAttributes<HTMLLabelElem
 
 export function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
   return (
-    <div className="space-y-1.5">
-      <Label>{label}</Label>
+    // A wrapping <label> ties the text to the control inside, so screen readers announce it and clicking it focuses the field.
+    <label className="block space-y-1.5">
+      <span className="block text-sm font-medium leading-none">{label}</span>
       {children}
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-    </div>
+      {hint && <span className="block text-xs text-muted-foreground">{hint}</span>}
+    </label>
   );
 }

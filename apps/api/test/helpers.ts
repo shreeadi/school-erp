@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 
 process.env.ENABLE_JOBS = 'false';
 process.env.AUTH_LOGIN_RATE_LIMIT = '1000';
+process.env.PUBLIC_FORM_RATE_LIMIT = '1000';
 
 export const PASSWORD = 'Demo@12345';
 
@@ -38,6 +39,7 @@ export class Client {
   post(path: string, body?: unknown) { return this.req('POST', `/api/v1${path}`, body ?? {}); }
   patch(path: string, body: unknown) { return this.req('PATCH', `/api/v1${path}`, body); }
   put(path: string, body: unknown) { return this.req('PUT', `/api/v1${path}`, body); }
+  delete(path: string) { return this.req('DELETE', `/api/v1${path}`); }
 
   /** Multipart upload of one file in the "file" field. */
   async upload(path: string, name: string, bytes: Buffer | string, type = 'application/octet-stream') {

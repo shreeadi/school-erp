@@ -62,11 +62,18 @@ export const PERMISSIONS = {
   'fees:collect': 'Record and reconcile payments',
   'fees:pay': 'Pay fees online',
 
-  // Later phases
-  'hr.leave:read': 'View leave applications',
-  'hr.leave:approve': 'Approve or reject leave',
-  'library:manage': 'Manage the library',
+  // Management modules (phase 4)
+  'hr.leave:read': 'View staff leave applications and balances',
+  'hr.leave:apply': 'Apply for staff leave',
+  'hr.leave:approve': 'Approve or reject staff leave and set leave types',
+  'hr.attendance:read': 'View staff attendance',
+  'hr.attendance:mark': 'Mark staff attendance',
+  'library:read': 'Search the library catalogue and see library loans',
+  'library:manage': 'Manage the library: books, copies, issues, returns and fines',
+  'transport:read': 'View transport routes, stops and seat assignments',
   'transport:manage': 'Manage transport routes and vehicles',
+  'admissions:read': 'View admission enquiries and applications',
+  'admissions:manage': 'Process admission applications',
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
