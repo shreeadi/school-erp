@@ -50,3 +50,11 @@ body {
 }
 .stat-tile .tile-icon { background: var(--tile); color: white; }
 .stat-tile .tile-accent { color: var(--tile); }
+
+/* Printing (fee receipts): only the page content, on plain white. */
+@media print {
+  .app-sidebar, .no-print { display: none !important; }
+  body { background: #fff !important; }
+  main { padding: 0 !important; max-width: none !important; }
+  .print-plain { box-shadow: none !important; border: none !important; }
+}

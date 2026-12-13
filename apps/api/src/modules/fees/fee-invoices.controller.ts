@@ -113,6 +113,7 @@ export class FeeInvoicesController {
       if (!inv) throw new NotFoundException('Invoice not found');
       if (inv.status === 'CANCELLED') throw new ConflictException('This invoice was cancelled');
       if (inv.lateFeeWaived) throw new ConflictException('The late fee is already waived');
+      if (inv.lateFeeChargedPaise > 0) throw new ConflictException('The late fee was already paid on this invoice. Refund the payment instead.');
       const waived = lateFeeDue(inv, today);
       await tx.feeInvoice.update({ where: { id }, data: { lateFeeWaived: true, status: statusFor(inv.netPaise, 0, inv.paidPaise) } });
       await this.audit.record(tx, { schoolId: a.schoolId, action: 'fees.late_fee_waived', entityType: 'fee_invoice', entityId: id, metadata: { waivedPaise: waived } });

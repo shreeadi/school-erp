@@ -47,6 +47,17 @@ docker compose up --build
 
 On first start the `migrate` job applies migrations and loads **synthetic** demo data. All names, phone numbers and addresses are generated.
 
+## Phase 3: fees and online payments
+
+| Who | What works |
+|---|---|
+| **Parent** | Fees for each child: what is due, the next installment, late fees, concessions, installment details, **Pay online through Razorpay** (card, UPI, net banking) and printable receipts. A fees banner on the dashboard. |
+| **School office** (admin, accountant) | Fee heads and per-class fee structures with up to 12 installments and a late-fee rule, one-click invoicing (safe to re-run after new admissions), percent or fixed concessions that re-price unpaid invoices, counter collection (cash, UPI, card, cheque, bank transfer) with gap-free receipt numbers per year, late-fee waivers, cancellations, full refunds (online ones through Razorpay), a payments register and a collection report by class and method with the largest overdue balances. |
+
+Money is stored in paise. The late fee is fixed once an installment is paid. Two clerks taking the same balance at once cannot both succeed (row lock).
+
+**Razorpay (test mode).** Online payment switches on when `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` are set; leave both empty to keep it off. Use test keys (`rzp_test_…`) from the Razorpay dashboard, then pay with Razorpay's test cards or the UPI ID `success@razorpay`. Payments are confirmed two ways: the browser sends the Checkout signature to `/api/v1/fees/payments/verify`, and Razorpay calls the webhook `https://<api-host>/api/v1/fees/razorpay/webhook` (events `payment.captured`, `order.paid`, `payment.failed`; set `RAZORPAY_WEBHOOK_SECRET` to the webhook's secret). Either one is enough, and both together record the payment once.
+
 ### Demo accounts (password `Demo@12345`)
 
 | School code | Board | Accounts |
@@ -55,7 +66,7 @@ On first start the `migrate` job applies migrations and loads **synthetic** demo
 | `STMARYS` | ICSE, Pune | same names at **stmarys.demo** |
 | `SUNRISE` | Tamil Nadu State Board, Chennai | same names at **sunrise.demo** |
 
-The Super Admin is `superadmin@school-erp.demo`. The `parent@` account has two children (Class 7 A and Class 9 A), `student@` is in Class 7 A, and `teacher@` (class teacher of Class 1 B, Hindi in several classes) and `hod@` show assignment-based access. The demo data includes about five weeks of attendance, homework with submissions, study material PDFs, two published exams, one exam waiting for marks, notices, events and leave applications.
+The Super Admin is `superadmin@school-erp.demo`. The `parent@` account has two children (Class 7 A and Class 9 A), `student@` is in Class 7 A, and `teacher@` (class teacher of Class 1 B, Hindi in several classes) and `hod@` show assignment-based access. The demo data includes about five weeks of attendance, homework with submissions, study material PDFs, two published exams, one exam waiting for marks, notices, events and leave applications. Each school has fee structures for every class with three terms, a ₹250 late fee, sibling and merit concessions and a payment history; Term 3 is overdue for some students. `parent@`'s Class 9 child owes Term 3, and `accounts@` opens at the fee desk.
 
 ## Local development
 
@@ -95,6 +106,9 @@ The API suite checks the guarantees that matter most:
 - Lockout, logout and revocation, and the CSRF origin check.
 - Every portal table has forced RLS; the migration's role grants match the code.
 - Attendance, homework, marks, leave, notices, remarks and files respect each role's scope (for example a teacher cannot mark another class, a parent cannot read another child's results, and published marks are locked).
+- Fees: invoicing, concessions, late fees, counter payments (including a concurrent double collection), Razorpay checkout, signature checks, webhooks, failures, refunds and the report, against a local stub of the Razorpay API, so no keys or network are needed.
+
+The web app has `pnpm --filter @school-erp/web test` (typecheck plus unit tests for money formatting).
 
 ## Repository layout
 

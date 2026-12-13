@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Empty, ErrorNote, Loading } from '@/components/ui/feedback';
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table';
 import { useApi } from '@/lib/api';
+import { formatPaise } from '@/lib/money';
 import { formatDate, formatDateTime, fullName, pct, titleCase } from '@/lib/utils';
 
 interface Dashboard {
@@ -26,6 +27,7 @@ interface Dashboard {
   todayClasses: null | { period: { name: string; startTime: string; endTime: string }; subject: { name: string }; staff: { user: { fullName: string } } | null; room: string | null }[];
   remarks: { id: string; category: string; text: string; createdAt: string; staff: { user: { fullName: string } } }[];
   announcements: Notice[]; events: Notice[];
+  fees?: null | { duePaise: number; overduePaise: number; nextDue: null | { invoiceId: string; title: string; dueDate: string; balancePaise: number; overdue: boolean } };
 }
 
 export function StudentDashboard() {
@@ -69,6 +71,17 @@ export function StudentDashboard() {
         <StatTile label="Next exam" value={data.upcomingExams?.[0] ? formatDate(data.upcomingExams[0].date) : '—'} hint={data.upcomingExams?.[0] ? `${data.upcomingExams[0].exam.name}: ${data.upcomingExams[0].subject.name}` : 'Nothing scheduled'} />
         <StatTile label="Overall result" value={pct(data.results?.overallPercent)} hint="Weighted across published exams" />
       </div>
+
+      {data.fees && (data.fees.duePaise > 0 ? (
+        <div role={data.fees.overduePaise > 0 ? 'alert' : undefined} className={`flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border p-3 text-sm ${data.fees.overduePaise > 0 ? 'border-destructive/30 bg-destructive/5 text-destructive' : 'border-border bg-card'}`}>
+          <span><span className="font-medium">Fees due: {formatPaise(data.fees.duePaise)}</span>
+            {data.fees.nextDue && <> · {data.fees.nextDue.title}, {data.fees.nextDue.overdue ? 'was due' : 'due'} {formatDate(data.fees.nextDue.dueDate)}</>}
+            {data.fees.overduePaise > 0 && <> · {formatPaise(data.fees.overduePaise)} overdue</>}</span>
+          <Link className="ml-auto font-medium text-primary hover:underline" href="/fees">View and pay</Link>
+        </div>
+      ) : (
+        <div className="rounded-md border border-border bg-card p-3 text-sm text-muted-foreground">No fees are due right now. <Link className="text-primary hover:underline" href="/fees">Receipts</Link></div>
+      ))}
 
       {shortage && (
         <div role="alert" className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">

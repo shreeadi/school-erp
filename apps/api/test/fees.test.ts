@@ -19,6 +19,7 @@ const WEBHOOK_SECRET = 'stub-webhook-secret-for-tests';
 interface StubCall { method: string; path: string; auth: string | undefined; body: any }
 const calls: StubCall[] = [];
 let stubMode: 'ok' | 'down' = 'ok';
+const RUN = uniqueStamp(); // gateway payment ids are unique across schools, so each run uses fresh ones
 let stub: Server;
 
 let s: TestServer;
@@ -292,6 +293,16 @@ describe('counter payments', () => {
     assert.equal((await school.admin.post(`/fees/invoices/${st1.id}/waive-late-fee`)).status, 409);
     assert.equal(t2.lateFeePaise, 0);
   });
+
+  it('a late fee that was already paid cannot be waived (it would need a refund)', async () => {
+    const [t1] = await invoicesOf(accountant, cls.students[0].id);
+    assert.ok(t1.lateFeeChargedPaise > 0);
+    const r = await school.admin.post(`/fees/invoices/${t1.id}/waive-late-fee`);
+    assert.equal(r.status, 409, JSON.stringify(r.body));
+    assert.match(r.body.message, /Refund/);
+    const after = (await accountant.get(`/fees/invoices/${t1.id}`)).body;
+    assert.deepEqual([after.status, after.balancePaise, after.lateFeeWaived], ['PAID', 0, false]);
+  });
 });
 
 describe('online payments (Razorpay test mode)', () => {
@@ -320,14 +331,14 @@ describe('online payments (Razorpay test mode)', () => {
   });
 
   it('refuses a forged signature', async () => {
-    const r = await cls.students[1].parent.post('/fees/payments/verify', { razorpayOrderId: order.orderId, razorpayPaymentId: 'pay_Forged000001', razorpaySignature: sign('wrong-secret', `${order.orderId}|pay_Forged000001`) });
+    const r = await cls.students[1].parent.post('/fees/payments/verify', { razorpayOrderId: order.orderId, razorpayPaymentId: `pay_${RUN}Forged000001`, razorpaySignature: sign('wrong-secret', `${order.orderId}|pay_${RUN}Forged000001`) });
     assert.equal(r.status, 400);
     const inv = (await cls.students[1].parent.get(`/fees/invoices/${order.invoiceId}`)).body;
     assert.equal(inv.status, 'DUE');
   });
 
   it('a verified payment issues a receipt once, however many times it is confirmed', async () => {
-    const paymentId = 'pay_Stub00000001';
+    const paymentId = `pay_${RUN}Stub00000001`;
     const body = { razorpayOrderId: order.orderId, razorpayPaymentId: paymentId, razorpaySignature: sign(KEY_SECRET, `${order.orderId}|${paymentId}`) };
     assert.equal((await cls.students[0].parent.post('/fees/payments/verify', body)).status, 404, 'another parent cannot claim it');
     const r = await cls.students[1].parent.post('/fees/payments/verify', body);
@@ -349,13 +360,13 @@ describe('online payments (Razorpay test mode)', () => {
   it('the webhook alone completes a payment when the browser never returns', async () => {
     const [, t2] = await invoicesOf(cls.students[1].parent, cls.students[1].id);
     const co = (await cls.students[1].parent.post(`/fees/invoices/${t2.id}/checkout`)).body;
-    assert.equal((await webhook(capturedEvent(co.orderId, 'pay_Stub00000002', co.amountPaise), 'forged-secret')).status, 401);
-    const hook = await webhook(capturedEvent(co.orderId, 'pay_Stub00000002', co.amountPaise));
+    assert.equal((await webhook(capturedEvent(co.orderId, `pay_${RUN}Stub00000002`, co.amountPaise), 'forged-secret')).status, 401);
+    const hook = await webhook(capturedEvent(co.orderId, `pay_${RUN}Stub00000002`, co.amountPaise));
     assert.deepEqual([hook.status, hook.body.alreadyRecorded], [200, false]);
     const inv = (await cls.students[1].parent.get(`/fees/invoices/${t2.id}`)).body;
     assert.equal(inv.status, 'PAID');
     assert.equal(inv.payments[0].collectedBy.userType, 'GUARDIAN', 'credited to the parent who started it');
-    assert.equal((await webhook(capturedEvent('order_UnknownOrder1', 'pay_X000000001', 100))).body.ignored, 'unknown order');
+    assert.equal((await webhook(capturedEvent('order_UnknownOrder1', `pay_${RUN}X000000001`, 100))).body.ignored, 'unknown order');
     assert.equal((await webhook({ event: 'refund.processed', payload: {} })).body.ignored, 'refund.processed');
   });
 
@@ -363,10 +374,10 @@ describe('online payments (Razorpay test mode)', () => {
     const [, t2] = await invoicesOf(cls.students[0].parent, cls.students[0].id);
     const co = (await cls.students[0].parent.post(`/fees/invoices/${t2.id}/checkout`)).body;
     assert.equal(co.amountPaise, rupees(5_000));
-    const failed = await webhook({ event: 'payment.failed', payload: { payment: { entity: { id: 'pay_Fail00000001', order_id: co.orderId, amount: co.amountPaise, status: 'failed' } } } });
+    const failed = await webhook({ event: 'payment.failed', payload: { payment: { entity: { id: `pay_${RUN}Fail00000001`, order_id: co.orderId, amount: co.amountPaise, status: 'failed' } } } });
     assert.equal(failed.status, 200);
     assert.equal((await cls.students[0].parent.get(`/fees/invoices/${t2.id}`)).body.status, 'DUE');
-    const ok = await cls.students[0].parent.post('/fees/payments/verify', { razorpayOrderId: co.orderId, razorpayPaymentId: 'pay_Retry0000001', razorpaySignature: sign(KEY_SECRET, `${co.orderId}|pay_Retry0000001`) });
+    const ok = await cls.students[0].parent.post('/fees/payments/verify', { razorpayOrderId: co.orderId, razorpayPaymentId: `pay_${RUN}Retry0000001`, razorpaySignature: sign(KEY_SECRET, `${co.orderId}|pay_${RUN}Retry0000001`) });
     assert.equal(ok.status, 200);
     assert.equal((await cls.students[0].parent.get(`/fees/invoices/${t2.id}`)).body.status, 'PAID');
   });
@@ -402,7 +413,7 @@ describe('receipts, refunds and cancellations', () => {
     const r = await school.admin.post(`/fees/payments/${id}/refund`, { reason: 'Paid twice by mistake' });
     assert.equal(r.status, 201, JSON.stringify(r.body));
     assert.equal(r.body.status, 'REFUNDED');
-    assert.equal(calls[before].path, '/v1/payments/pay_Stub00000001/refund');
+    assert.equal(calls[before].path, `/v1/payments/pay_${RUN}Stub00000001/refund`);
     assert.equal(calls[before].body.amount, rupees(10_500));
     const inv = (await accountant.get(`/fees/invoices/${r.body.invoiceId}`)).body;
     assert.deepEqual([inv.status, inv.paidPaise, inv.balancePaise], ['DUE', 0, rupees(10_500)]);

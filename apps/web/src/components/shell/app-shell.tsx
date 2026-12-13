@@ -1,6 +1,6 @@
 'use client';
 
-import { Award, BookOpen, CalendarClock, CalendarX2, ClipboardCheck, FileText, FolderOpen, GraduationCap, LayoutDashboard, LogOut, Megaphone, Menu, NotebookPen, ShieldCheck, Users, UserSquare2, X } from 'lucide-react';
+import { Award, BookOpen, IndianRupee, CalendarClock, CalendarX2, ClipboardCheck, FileText, FolderOpen, GraduationCap, LayoutDashboard, LogOut, Megaphone, Menu, NotebookPen, ShieldCheck, Users, UserSquare2, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -23,6 +23,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: '/materials', label: 'Notes & materials', icon: FolderOpen, show: can(me, 'materials:read') },
     { href: '/exams', label: family ? 'Exam schedule' : 'Exams & marks', icon: FileText, show: can(me, 'exams:read') },
     { href: '/results', label: family ? 'Results & report card' : 'Class results', icon: Award, show: can(me, 'exams:read') && (family || Boolean(me.teaching) || can(me, 'exams:read', 'ALL')) },
+    { href: '/fees', label: family ? 'Fees & receipts' : 'Fees', icon: IndianRupee, show: can(me, 'fees:read') && (family || can(me, 'fees:read', 'ALL')) },
     { href: '/announcements', label: 'Notices & events', icon: Megaphone, show: can(me, 'announcements:read') },
     { href: '/leave', label: family ? 'Leave applications' : 'Student leave', icon: CalendarX2, show: can(me, 'student_leave:read') },
     { href: '/students', label: me.user.userType === 'GUARDIAN' ? 'My children' : me.user.userType === 'STUDENT' ? 'My profile' : 'Students', icon: GraduationCap, show: can(me, 'students:read') },
