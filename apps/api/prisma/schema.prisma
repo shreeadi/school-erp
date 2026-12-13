@@ -97,6 +97,7 @@ model School {
   feeInvoices           FeeInvoice[]
   feeInvoiceLines       FeeInvoiceLine[]
   feePayments           FeePayment[]
+  feeGatewayOrders      FeeGatewayOrder[]
   feeReceiptCounters    FeeReceiptCounter[]
 
   @@map("schools")
@@ -1341,4 +1342,16 @@ model FeeReceiptCounter {
 
   @@id([schoolId, academicYearId])
   @@map("fee_receipt_counters")
+}
+
+/// Razorpay order id -> school, read only by the webhook's tenant lookup
+/// (fees_resolve_gateway_order). Filled by a trigger on fee_payments; the
+/// runtime role has no privileges on it.
+model FeeGatewayOrder {
+  gatewayOrderId String @id @map("gateway_order_id")
+  schoolId       String @map("school_id") @db.Uuid
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@map("fee_gateway_orders")
 }
