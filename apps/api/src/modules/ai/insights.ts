@@ -78,7 +78,8 @@ export interface ClassFacts {
 export function classHighlights(c: ClassFacts, rules: InsightRules): string[] {
   const out: string[] = [];
   if (c.flagged.high + c.flagged.medium === 0) out.push('No student is flagged by the attendance, marks or homework rules.');
-  else out.push(`${c.flagged.high} student${c.flagged.high === 1 ? '' : 's'} need attention first and ${c.flagged.medium} more ${c.flagged.medium === 1 ? 'has' : 'have'} one concern.`);
+  else if (!c.flagged.high) out.push(`${c.flagged.medium} student${c.flagged.medium === 1 ? ' has' : 's have'} one concern each; nobody needs urgent attention.`);
+  else out.push(`${c.flagged.high} ${c.flagged.high === 1 ? 'student needs' : 'students need'} attention first${c.flagged.medium ? ` and ${c.flagged.medium} more ${c.flagged.medium === 1 ? 'has' : 'have'} one concern` : ''}.`);
   if (c.averageAttendance !== null) {
     out.push(c.averageAttendance < rules.attendanceShortagePercent
       ? `Class attendance is ${c.averageAttendance}%, below the school's ${rules.attendanceShortagePercent}% mark.`

@@ -36,17 +36,22 @@ _WORD = re.compile(r"[a-z0-9]+")
 
 
 def _stem(word: str) -> str:
-    """A light suffix-stripper: enough to match 'reactions' with 'reaction' and 'moving' with 'move'."""
-    for suffix, keep in (("ies", "y"), ("ing", ""), ("edly", ""), ("ed", ""), ("es", ""), ("s", ""), ("ly", "")):
-        if word.endswith(suffix) and len(word) - len(suffix) >= 3:
-            if suffix == "s" and word.endswith("ss"):
-                return word
+    """A light suffix-stripper: enough to match 'reactions' with 'reaction' and 'moving' with 'mov(e)'."""
+    if word.endswith(("ss", "eed", "us", "is")):
+        return word
+    for suffix, keep, min_left in (("ies", "y", 3), ("ing", "", 3), ("ed", "", 4), ("es", "", 4), ("s", "", 3), ("ly", "", 4)):
+        if word.endswith(suffix) and len(word) - len(suffix) >= min_left:
             return word[: -len(suffix)] + keep
     return word
 
 
+def words(text: str) -> list[str]:
+    """Lower-case words without stopwords or single letters."""
+    return [w for w in _WORD.findall(text.lower()) if w not in STOPWORDS and (len(w) > 1 or w.isdigit())]
+
+
 def terms(text: str) -> list[str]:
-    return [_stem(w) for w in _WORD.findall(text.lower()) if w not in STOPWORDS and (len(w) > 1 or w.isdigit())]
+    return [_stem(w) for w in words(text)]
 
 
 class Embedder(Protocol):

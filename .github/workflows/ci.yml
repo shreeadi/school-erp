@@ -45,20 +45,23 @@ jobs:
         run: PGPASSWORD=erp_owner_dev_password psql -h localhost -U erp_owner -d school_erp -v ON_ERROR_STOP=1 -f infra/postgres/init/01-roles.sql
 
       - run: pnpm install --frozen-lockfile
+      # The API's AI tests start the real AI service, so its dependencies come first.
+      - name: Install AI service dependencies
+        working-directory: services/ai
+        run: pip install -r requirements-dev.txt
       - name: Migrate, build, seed
         working-directory: apps/api
         run: |
           pnpm db:migrate
           pnpm build
           pnpm db:seed
-      - name: API tests (tenant isolation, RBAC/ABAC, auth, portals, fees, HR, library, transport, admissions)
+      - name: API tests (tenant isolation, RBAC/ABAC, auth, portals, fees, HR, library, transport, admissions, AI)
         working-directory: apps/api
+        env: { AI_TEST_PYTHON: python }
         run: pnpm test
       - name: Web typecheck, unit tests and build
         working-directory: apps/web
         run: pnpm test && pnpm build
       - name: AI service tests
         working-directory: services/ai
-        run: |
-          pip install -r requirements-dev.txt
-          pytest -q
+        run: pytest -q

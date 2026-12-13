@@ -15,6 +15,12 @@ interface Source { n: number; materialId: string; title: string; source: string;
 interface AnswerOut { mode: 'ANSWERED' | 'EXTRACTIVE' | 'NO_MATCH' | 'REFUSED'; answer: string; sources: Source[]; usage: { inputTokens: number; outputTokens: number; model: string } | null }
 
 const DAY_MS = 24 * 3600_000;
+
+/** "Science (Class 7) · Motion: notes", without repeating the chapter when the title already starts with it. */
+export function materialLabel(m: { title: string; chapter: string; subject: { name: string }; grade: { name: string } }) {
+  const title = m.title.toLowerCase().startsWith(m.chapter.toLowerCase()) ? m.title : `${m.chapter}: ${m.title}`;
+  return `${m.subject.name} (${m.grade.name}) · ${title}`;
+}
 const MESSAGE_SELECT = { id: true, role: true, content: true, sources: true, mode: true, createdAt: true } satisfies Prisma.AiMessageSelect;
 
 /**
@@ -133,7 +139,7 @@ export class AssistantController {
     await this.index.ensureIndexed(a, prep.materials.map((m) => m.id));
     const out = await this.ai.post<AnswerOut>(a, '/v1/assistant/answer', {
       question, history: prep.history, schoolName: prep.schoolName, audience: prep.audience,
-      materials: prep.materials.map((m) => ({ id: m.id, title: `${m.subject.name} (${m.grade.name}) · ${m.chapter}: ${m.title}` })),
+      materials: prep.materials.map((m) => ({ id: m.id, title: materialLabel(m) })),
     });
 
     return this.db.run(async (tx) => {

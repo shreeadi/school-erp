@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import psycopg
 
 from .chunking import chunk, normalise
-from .embeddings import Embedder, terms, to_pgvector
+from .embeddings import Embedder, to_pgvector, words
 from .extract import ExtractionError, Segment, extract
 
 
@@ -109,12 +109,16 @@ class Passage:
     similarity: float
     keyword_hit: bool
     score: float
+    # 0 is the material's title and description; 1+ are its files' text.
+    ordinal: int = 1
 
 
 def keyword_query(text: str) -> str:
-    """An OR query of the question's words (alphanumeric only, so it is always valid tsquery syntax)."""
-    words = sorted(set(terms(text)))[:32]
-    return " | ".join(words)
+    """An OR query of the question's words (alphanumeric only, so it is always valid tsquery syntax).
+
+    Postgres stems them with its English dictionary, the same way it stems the chunks.
+    """
+    return " | ".join(sorted(set(words(text)))[:32])
 
 
 def search(conn: psycopg.Connection, question: str, material_ids: list[str], embedder: Embedder, limit: int = 6) -> list[Passage]:
@@ -130,7 +134,7 @@ def search(conn: psycopg.Connection, question: str, material_ids: list[str], emb
     rows = conn.execute(
         """
         WITH scoped AS (
-          SELECT c.id, c.material_id, c.source, c.content, c.embedding
+          SELECT c.id, c.material_id, c.source, c.content, c.embedding, c.ordinal
           FROM ai_chunks c JOIN ai_documents d ON d.id = c.document_id
           WHERE c.material_id = ANY(%(m)s::uuid[]) AND d.embedding_model = %(model)s
         ), v AS (
@@ -146,21 +150,37 @@ def search(conn: psycopg.Connection, question: str, material_ids: list[str], emb
         SELECT s.id, s.material_id, s.source, s.content,
                coalesce(v.sim, 1 - (s.embedding <=> %(q)s::vector)) AS sim,
                k.id IS NOT NULL AS kw_hit,
-               coalesce(1.0 / (60 + v.r), 0) + coalesce(1.0 / (60 + k.r), 0) AS score
+               coalesce(1.0 / (60 + v.r), 0) + coalesce(1.0 / (60 + k.r), 0) AS score,
+               s.ordinal
         FROM scoped s LEFT JOIN v ON v.id = s.id LEFT JOIN k ON k.id = s.id
         WHERE v.id IS NOT NULL OR k.id IS NOT NULL
         ORDER BY score DESC LIMIT %(limit)s
         """,
         {"m": material_ids, "model": embedder.name, "q": qvec, "kw": kw, "limit": limit * 2},
     ).fetchall()
-    passages = [Passage(str(r[0]), str(r[1]), r[2], r[3], float(r[4]), bool(r[5]), float(r[6])) for r in rows]
-    relevant = [p for p in passages if p.keyword_hit or p.similarity >= embedder.min_similarity]
-    # The title chunk repeats the header of every chunk; skip near-duplicates of the same text.
+    passages = [Passage(str(r[0]), str(r[1]), r[2], r[3], float(r[4]), bool(r[5]), float(r[6]), int(r[7])) for r in rows]
+    return select_passages(passages, embedder.min_similarity, limit)
+
+
+def select_passages(passages: list[Passage], min_similarity: float, limit: int) -> list[Passage]:
+    """Keeps clearly relevant passages, most relevant first.
+
+    A passage must be similar enough to the question in absolute terms and
+    relative to the best match (a keyword hit lowers the bar), the bare title
+    chunk of a material is dropped when its text matched too, and repeated
+    text is dropped.
+    """
+    if not passages:
+        return []
+    best = max(p.similarity for p in passages)
+    floor = max(min_similarity, 0.5 * best)
+    relevant = [p for p in passages if p.similarity >= floor or (p.keyword_hit and p.similarity >= 0.6 * floor)]
+    with_text = {p.material_id for p in relevant if p.ordinal > 0}
     seen: set[str] = set()
     out = []
     for p in relevant:
         key = hashlib.sha1(p.content.split("\n", 1)[-1].encode()).hexdigest()
-        if key in seen:
+        if key in seen or (p.ordinal == 0 and p.material_id in with_text):
             continue
         seen.add(key)
         out.append(p)

@@ -10,7 +10,7 @@ import json
 from dataclasses import dataclass, field
 
 import anthropic
-import httpx
+import httpx2
 
 from .config import Settings
 
@@ -32,7 +32,7 @@ class LlmUnavailable(RuntimeError):
 
 
 class Llm:
-    def __init__(self, settings: Settings, http_client: httpx.Client | None = None):
+    def __init__(self, settings: Settings, http_client: httpx2.Client | None = None):
         self.settings = settings
         self._client: anthropic.Anthropic | None = None
         self._http_client = http_client

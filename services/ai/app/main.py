@@ -128,7 +128,7 @@ def index_document(body: IndexIn, ctx: TenantContext = Depends(tenant_context)) 
                 mark_failed(conn, ctx.school_id, body.materialId, body.sourceHash, f"Indexing failed: {type(exc).__name__}")
         except Exception:
             log.exception("could not record the failure")
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "The material could not be indexed") from exc
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "The material could not be indexed") from exc
     return {
         "status": result.status, "chunkCount": result.chunk_count, "embeddingModel": result.embedding_model,
         "skippedFiles": result.skipped, "error": result.error,

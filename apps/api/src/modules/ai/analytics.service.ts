@@ -40,13 +40,15 @@ export class AnalyticsService {
     const yearId = year?.id ?? '00000000-0000-0000-0000-000000000000';
     const active = await tx.student.count({ where: { status: 'ACTIVE' } });
 
-    const weeklyRows = await tx.$queryRaw<{ wk: Date; att: bigint; base: bigint }[]>`
-      SELECT date_trunc('week', s.date)::date AS wk,
+    const weeklyAll = await tx.$queryRaw<{ wk: Date; att: bigint; base: bigint; days: bigint }[]>`
+      SELECT date_trunc('week', s.date)::date AS wk, count(DISTINCT s.date) AS days,
              count(*) FILTER (WHERE r.status IN ('PRESENT', 'LATE')) AS att,
              count(*) FILTER (WHERE r.status <> 'EXCUSED') AS base
       FROM attendance_records r JOIN attendance_sessions s ON s.id = r.session_id
       WHERE s.date > ${addDays(today, -56)} AND s.date <= ${today}
       GROUP BY 1 ORDER BY 1`;
+    // A week only just begun (one or two days) would swing the trend; leave it out until it has three days.
+    const weeklyRows = weeklyAll.filter((w, i) => i < weeklyAll.length - 1 || Number(w.days) >= 3);
     const classRows = await tx.$queryRaw<{ section_id: string; class_name: string; sort: number; att: bigint; base: bigint }[]>`
       SELECT sec.id AS section_id, g.name || ' ' || sec.name AS class_name, g.sort_order AS sort,
              count(r.id) FILTER (WHERE r.status IN ('PRESENT', 'LATE')) AS att,
@@ -177,7 +179,7 @@ export function schoolHighlights(s: SchoolAnalytics): string[] {
   }
   if (s.studentsNeedingAttention) {
     const n = s.studentsNeedingAttention;
-    out.push(`${n.high} student${n.high === 1 ? '' : 's'} need attention first and ${n.medium} have one concern${n.topClasses[0] ? `; most in ${n.topClasses[0].className}` : ''}.`);
+    out.push(`${n.high} ${n.high === 1 ? 'student needs' : 'students need'} attention first and ${n.medium} ${n.medium === 1 ? 'has' : 'have'} one concern${n.topClasses[0] ? `; most in ${n.topClasses[0].className}` : ''}.`);
   }
   if (s.fees) out.push(`Fees: ${inr(s.fees.collectedPaise)} of ${inr(s.fees.billedPaise)} collected (${s.fees.collectionRate ?? 0}%); ${s.fees.overdueInvoices} invoices overdue (${inr(s.fees.overduePaise)}).`);
   if (s.library?.overdue) out.push(`${s.library.overdue} library book${s.library.overdue === 1 ? ' is' : 's are'} overdue.`);

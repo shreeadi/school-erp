@@ -84,7 +84,11 @@ services:
     environment:
       DATABASE_URL: postgresql://erp_app:${APP_DB_PASSWORD}@postgres:5432/school_erp
       AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN}
+      # Optional. Without a key the assistant answers with matching passages and summaries are off.
       LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-claude-opus-5-5}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-local}
+      VOYAGE_API_KEY: ${VOYAGE_API_KEY:-}
     expose: ["8000"]
     depends_on:
       migrate: { condition: service_completed_successfully }
