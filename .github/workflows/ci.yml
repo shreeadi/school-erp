@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres_ci_password
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://erp_app:erp_app_dev_password@localhost:5432/school_erp
+      MIGRATION_DATABASE_URL: postgresql://erp_owner:erp_owner_dev_password@localhost:5432/school_erp
+      AI_SERVICE_TOKEN: ci-only-token-that-is-at-least-32-characters
+      ENABLE_JOBS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+
+      # The schema owner is an ordinary role, as on a managed database (RDS),
+      # so FORCE'd Row-Level Security applies to it too. A superuser owner
+      # would hide bugs in SECURITY DEFINER functions.
+      - name: Create a non-superuser schema owner
+        run: |
+          PGPASSWORD=postgres_ci_password psql -h localhost -U postgres -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE erp_owner LOGIN NOSUPERUSER CREATEROLE PASSWORD 'erp_owner_dev_password'" \
+            -c "CREATE DATABASE school_erp OWNER erp_owner"
+          PGPASSWORD=postgres_ci_password psql -h localhost -U postgres -d school_erp -v ON_ERROR_STOP=1 \
+            -c "CREATE EXTENSION IF NOT EXISTS vector" -c "CREATE EXTENSION IF NOT EXISTS pgcrypto"
+      - name: Create database roles
+        run: PGPASSWORD=erp_owner_dev_password psql -h localhost -U erp_owner -d school_erp -v ON_ERROR_STOP=1 -f infra/postgres/init/01-roles.sql
+
+      - run: pnpm install --frozen-lockfile
+      # The API's AI tests start the real AI service, so its dependencies come first.
+      - name: Install AI service dependencies
+        working-directory: services/ai
+        run: pip install -r requirements-dev.txt
+      - name: Migrate, build, seed
+        working-directory: apps/api
+        run: |
+          pnpm db:migrate
+          pnpm build
+          pnpm db:seed
+      - name: API tests (tenant isolation, RBAC/ABAC, auth, portals, fees, HR, library, transport, admissions, AI)
+        working-directory: apps/api
+        env: { AI_TEST_PYTHON: python }
+        run: pnpm test
+      - name: Web typecheck, unit tests and build
+        working-directory: apps/web
+        run: pnpm test && pnpm build
+      - name: AI service tests
+        working-directory: services/ai
+        run: pytest -q
